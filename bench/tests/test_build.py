@@ -73,6 +73,28 @@ def test_valid_output_round_trips_within_limit(compiler, tmp_path, monkeypatch):
     assert result.value.code == 0
 
 
+@pytest.mark.parametrize("arguments", [["--chek"], ["--chec"], ["--check", "extra"], ["extra"]])
+def test_invalid_cli_arguments_do_not_replace_output(compiler, tmp_path, monkeypatch, arguments):
+    output = tmp_path / "GodPrompt.md"
+    output.write_bytes(b"existing artifact")
+    monkeypatch.setattr(sys, "argv", ["build.py", *arguments])
+    with pytest.raises(SystemExit) as result:
+        compiler.main()
+    assert result.value.code == 2
+    assert output.read_bytes() == b"existing artifact"
+
+
+def test_cli_help_does_not_replace_output(compiler, tmp_path, monkeypatch, capsys):
+    output = tmp_path / "GodPrompt.md"
+    output.write_bytes(b"existing artifact")
+    monkeypatch.setattr(sys, "argv", ["build.py", "--help"])
+    with pytest.raises(SystemExit) as result:
+        compiler.main()
+    assert result.value.code == 0
+    assert "--check" in capsys.readouterr().out
+    assert output.read_bytes() == b"existing artifact"
+
+
 def test_failed_replacement_preserves_output_and_removes_temporary_file(
     compiler, tmp_path, monkeypatch
 ):
