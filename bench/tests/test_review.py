@@ -102,7 +102,7 @@ def test_review_rejects_transient_artifact_change_during_parse(exported, monkeyp
         data = original_read(path, maximum)
         if path.name == name:
             calls += 1
-            if calls == 2:
+            if calls == 1:
                 if name == "manifest.json":
                     manifest = json.loads(data)
                     manifest["run_id"] = "intermediate-run"
@@ -2260,7 +2260,7 @@ def test_review_cli_rejects_transient_zip_change_during_unpack(
         nonlocal calls
         if path == target:
             calls += 1
-            if calls == 2:
+            if calls == 1:
                 return other
         return original_read(path, maximum)
 
@@ -2280,7 +2280,7 @@ def test_review_cli_rejects_transient_zip_change_during_unpack(
     captured = capsys.readouterr()
     assert "public evidence ZIP changed during review" in captured.err
     assert captured.out == ""
-    assert calls == 2
+    assert calls == 1
     assert target.read_bytes() == original
 
 
@@ -2377,20 +2377,24 @@ def test_public_read_enforces_actual_byte_limit(tmp_path, monkeypatch, reader, n
     assert not (tmp_path / "out.zip").exists()
 
 
-@pytest.mark.parametrize("size", [7, 8, 9])
-def test_public_fingerprint_reads_at_most_limit_plus_one(tmp_path, monkeypatch, size):
+@pytest.mark.parametrize("reader", ["artifact", "zip"])
+@pytest.mark.parametrize("size", [0, 7, 8, 9, 20])
+def test_public_fingerprint_reads_at_most_limit_plus_one(tmp_path, monkeypatch, size, reader):
     from godprompt_bench import review
 
-    path = tmp_path / "manifest.json"
+    path = tmp_path / ("manifest.json" if reader == "artifact" else "public.zip")
     path.write_bytes(b"x")
     payload = b"x" * size
     requests = []
+    returned = []
     original_open = Path.open
 
     class RecordingStream(io.BytesIO):
         def read(self, count=-1):
             requests.append(count)
-            return super().read(count)
+            chunk = super().read(count)
+            returned.append(len(chunk))
+            return chunk
 
     def fake_open(self, *args, **kwargs):
         if self == path:
@@ -2399,11 +2403,18 @@ def test_public_fingerprint_reads_at_most_limit_plus_one(tmp_path, monkeypatch, 
 
     monkeypatch.setattr(Path, "open", fake_open)
     monkeypatch.setattr(review, "_PUBLIC_ARTIFACTS", ((path.name, 8),))
+    monkeypatch.setattr(review, "_MAX_PUBLIC_ZIP_BYTES", 8)
+    monkeypatch.setattr(review, "_HASH_CHUNK_BYTES", 3)
+
+    def fingerprint():
+        if reader == "zip":
+            return review._public_zip_sha256(path)
+        return review._public_artifact_sha256(tmp_path)[path.name]
+
     if size > 8:
         with pytest.raises(ValueError, match="too large"):
-            review._public_artifact_sha256(tmp_path)
+            fingerprint()
     else:
-        assert review._public_artifact_sha256(tmp_path) == {
-            path.name: hashlib.sha256(payload).hexdigest(),
-        }
-    assert requests == [9]
+        assert fingerprint() == hashlib.sha256(payload).hexdigest()
+    assert requests and all(0 < count <= 3 for count in requests)
+    assert sum(returned) == min(size, 9)

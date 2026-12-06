@@ -37,6 +37,7 @@ _PUBLIC_ARTIFACTS = (
     ("scores.csv", _CSV_MAX_BYTES),
 )
 _MAX_PUBLIC_ZIP_BYTES = sum(maximum for _, maximum in _PUBLIC_ARTIFACTS) + 1_000_000
+_HASH_CHUNK_BYTES = 128 * 1024
 _REPORT_CONTROLS = re.compile(r"[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
 _INT = re.compile(r"(?:0|[1-9][0-9]*)\Z")
@@ -105,12 +106,26 @@ def _read_bounded(path: Path, maximum: int) -> bytes:
     return data
 
 
+def _bounded_sha256(path: Path, maximum: int) -> str:
+    """Hash incrementally while enforcing the actual byte limit, even after stat."""
+    _check_file(path, maximum)
+    digest = hashlib.sha256()
+    remaining = maximum
+    with path.open("rb") as handle:
+        while chunk := handle.read(min(_HASH_CHUNK_BYTES, remaining + 1)):
+            remaining -= len(chunk)
+            if remaining < 0:
+                raise ValueError(f"artifact too large: {path.name}")
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def _public_artifact_sha256(folder: Path) -> dict[str, str]:
     """Fingerprint the bounded public files, never private trajectories."""
     hashes = {}
     for name, maximum in _PUBLIC_ARTIFACTS:
         path = folder / name
-        hashes[name] = hashlib.sha256(_read_bounded(path, maximum)).hexdigest()
+        hashes[name] = _bounded_sha256(path, maximum)
     return hashes
 
 
@@ -173,7 +188,7 @@ def _public_zip_sha256(source: Path) -> str:
     initial = source.stat()
     if initial.st_size > _MAX_PUBLIC_ZIP_BYTES:
         raise ValueError("public evidence ZIP is too large")
-    digest = hashlib.sha256(_read_bounded(source, _MAX_PUBLIC_ZIP_BYTES)).hexdigest()
+    digest = _bounded_sha256(source, _MAX_PUBLIC_ZIP_BYTES)
     final = source.stat()
     if (initial.st_size, initial.st_mtime_ns) != (final.st_size, final.st_mtime_ns):
         raise ValueError("public evidence ZIP changed during digest verification")
