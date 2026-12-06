@@ -1,4 +1,5 @@
 import importlib.util
+import os
 import sys
 from pathlib import Path
 
@@ -70,3 +71,35 @@ def test_valid_output_round_trips_within_limit(compiler, tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as result:
         compiler.main()
     assert result.value.code == 0
+
+
+def test_failed_replacement_preserves_output_and_removes_temporary_file(
+    compiler, tmp_path, monkeypatch
+):
+    output = tmp_path / "GodPrompt.md"
+    output.write_bytes(b"existing artifact")
+    monkeypatch.setattr(sys, "argv", ["build.py"])
+
+    def fail_replace(source, destination):
+        assert Path(source).parent == tmp_path
+        assert Path(source).read_bytes() == compiler.compile_godprompt().encode("utf-8")
+        assert Path(destination) == output
+        assert output.read_bytes() == b"existing artifact"
+        raise PermissionError("simulated replacement failure")
+
+    monkeypatch.setattr(os, "replace", fail_replace)
+    with pytest.raises(PermissionError, match="simulated replacement failure"):
+        compiler.main()
+    assert output.read_bytes() == b"existing artifact"
+    assert not list(tmp_path.glob(".GodPrompt.md.*.tmp"))
+
+
+def test_rebuild_replaces_existing_output_without_temporary_files(
+    compiler, tmp_path, monkeypatch
+):
+    output = tmp_path / "GodPrompt.md"
+    output.write_bytes(b"old artifact")
+    monkeypatch.setattr(sys, "argv", ["build.py"])
+    compiler.main()
+    assert output.read_bytes() == compiler.compile_godprompt().encode("utf-8")
+    assert not list(tmp_path.glob(".GodPrompt.md.*.tmp"))
