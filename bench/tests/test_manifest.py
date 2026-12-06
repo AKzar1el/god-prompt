@@ -10,6 +10,24 @@ from godprompt_bench.corpus import load_fixture_bundle, load_manifest, validate_
 ROOT = Path(__file__).parents[1]
 
 
+@pytest.mark.parametrize('kind', ['manifest', 'fixture'])
+@pytest.mark.parametrize('extra', [0, 1])
+def test_corpus_json_byte_limit(tmp_path: Path, kind: str, extra: int):
+    from godprompt_bench import corpus
+
+    path = tmp_path / f'{kind}.json'
+    payload = (b'[]' if kind == 'manifest' else
+               b'{"files":{"a.py":"ok"},"hidden_verifier":"assert True","starter_expected_pass":false}')
+    limit = corpus._MAX_CORPUS_JSON_BYTES
+    path.write_bytes(payload + b' ' * (limit + extra - len(payload)))
+    loader = load_manifest if kind == 'manifest' else load_fixture_bundle
+    if extra:
+        with pytest.raises(ValueError, match='corpus JSON exceeds 1 MiB'):
+            loader(path)
+    else:
+        loader(path)
+
+
 def test_manifest_has_exact_v1_distribution():
     tasks = load_manifest(ROOT / 'tasks' / 'manifest.json')
     validate_manifest(tasks)
