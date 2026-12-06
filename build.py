@@ -1,4 +1,7 @@
+import os
+import stat
 import sys
+import tempfile
 from pathlib import Path
 
 # Keep generated prompts within the benchmark treatment-prompt read limit.
@@ -12,6 +15,26 @@ def read_prompt(path: Path) -> str:
         raise ValueError(f"{path.name} exceeds the prompt size limit")
     # Match the universal newline behavior of text-mode reads.
     return raw.decode('utf-8').replace('\r\n', '\n').replace('\r', '\n')
+
+
+def write_prompt(path: Path, compiled: str) -> None:
+    temporary_path = None
+    try:
+        # Stage beside the destination so replacement stays on the same filesystem.
+        with tempfile.NamedTemporaryFile(
+            mode='w', encoding='utf-8', newline='\n', dir=path.parent,
+            prefix=f'.{path.name}.', suffix='.tmp', delete=False,
+        ) as stream:
+            temporary_path = Path(stream.name)
+            stream.write(compiled)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if os.name != 'nt' and path.exists():
+            os.chmod(temporary_path, stat.S_IMODE(path.stat().st_mode))
+        os.replace(temporary_path, path)
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
 
 
 def compile_godprompt():
@@ -91,8 +114,7 @@ def main():
         root = Path(__file__).parent
         godprompt_path = root / "GodPrompt.md"
         compiled = compile_godprompt()
-        with open(godprompt_path, 'w', encoding='utf-8', newline='\n') as f:
-            f.write(compiled)
+        write_prompt(godprompt_path, compiled)
         print("Successfully compiled GodPrompt.md from source files!")
 
 if __name__ == '__main__':
