@@ -106,12 +106,10 @@ def main():
         godprompt_path = root / "GodPrompt.md"
         existing = read_prompt(godprompt_path)
         compiled = compile_godprompt()
-        
-        # Clean trailing whitespace per line for comparison
-        compiled_clean = "\n".join(line.rstrip() for line in compiled.splitlines())
-        existing_clean = "\n".join(line.rstrip() for line in existing.splitlines())
-        
-        if compiled_clean != existing_clean:
+
+        # read_prompt already normalizes platform line endings. Preserve all
+        # other content, including Markdown hard breaks and Unicode separators.
+        if compiled != existing:
             print("Error: GodPrompt.md is out of sync with source files.")
             sys.exit(1)
         else:
