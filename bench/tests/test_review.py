@@ -2054,6 +2054,24 @@ def test_public_evidence_packer_cli_reports_hashes(exported: Path, tmp_path: Pat
     ).hexdigest()
 
 
+def test_public_evidence_packer_hashes_staged_zip_without_reading_it_whole(
+    exported: Path, tmp_path: Path, monkeypatch,
+):
+    from godprompt_bench.pack import pack_public_evidence
+
+    original_read_bytes = Path.read_bytes
+
+    def reject_staged_zip_read(self):
+        if self.name == "public.zip" and self.parent.name.startswith("godprompt_public_pack_"):
+            pytest.fail("staged ZIP must be hashed as a stream")
+        return original_read_bytes(self)
+
+    monkeypatch.setattr(Path, "read_bytes", reject_staged_zip_read)
+    output = tmp_path / "share.zip"
+    receipt = pack_public_evidence(exported, output)
+    assert receipt["public_zip_sha256"] == hashlib.sha256(output.read_bytes()).hexdigest()
+
+
 @pytest.mark.parametrize("invalid", (
     "missing_source", "malformed_summary", "existing_target", "non_zip",
     "missing_parent", "oversized_score", "changed_after_review",

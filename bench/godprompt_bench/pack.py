@@ -61,7 +61,8 @@ def pack_public_evidence(source: Path, destination: Path) -> dict[str, object]:
                 member.create_system = 3
                 member.external_attr = (stat.S_IFREG | 0o644) << 16
                 output.writestr(member, snapshots[name], compress_type=ZIP_DEFLATED, compresslevel=6)
-        digest = hashlib.sha256(pending.read_bytes()).hexdigest()
+        with pending.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
         _check_destination(destination)
         os.link(pending, destination)
     return {
