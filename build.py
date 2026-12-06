@@ -1,6 +1,18 @@
-import os
 import sys
 from pathlib import Path
+
+# Keep generated prompts within the benchmark treatment-prompt read limit.
+_MAX_PROMPT_BYTES = 1024 * 1024
+
+
+def read_prompt(path: Path) -> str:
+    with path.open('rb') as stream:
+        raw = stream.read(_MAX_PROMPT_BYTES + 1)
+    if len(raw) > _MAX_PROMPT_BYTES:
+        raise ValueError(f"{path.name} exceeds the prompt size limit")
+    # Match the universal newline behavior of text-mode reads.
+    return raw.decode('utf-8').replace('\r\n', '\n').replace('\r', '\n')
+
 
 def compile_godprompt():
     root = Path(__file__).parent
@@ -17,14 +29,10 @@ def compile_godprompt():
         "# ============================================================\n\n"
     )
     
-    with open(skill_path, 'r', encoding='utf-8') as f:
-        skill = f.read()
-    with open(protocols_path, 'r', encoding='utf-8') as f:
-        protocols = f.read()
-    with open(antipatterns_path, 'r', encoding='utf-8') as f:
-        antipatterns = f.read()
-    with open(gates_path, 'r', encoding='utf-8') as f:
-        gates = f.read()
+    skill = read_prompt(skill_path)
+    protocols = read_prompt(protocols_path)
+    antipatterns = read_prompt(antipatterns_path)
+    gates = read_prompt(gates_path)
         
     # Apply replacements to adapt file-path references to section-based references
     skill_compiled = skill
@@ -58,14 +66,15 @@ def compile_godprompt():
     ]
     
     compiled = header + "\n\n---\n\n".join(sections) + "\n"
+    if len(compiled.encode('utf-8')) > _MAX_PROMPT_BYTES:
+        raise ValueError("GodPrompt.md exceeds the prompt size limit")
     return compiled
 
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == '--check':
         root = Path(__file__).parent
         godprompt_path = root / "GodPrompt.md"
-        with open(godprompt_path, 'r', encoding='utf-8') as f:
-            existing = f.read()
+        existing = read_prompt(godprompt_path)
         compiled = compile_godprompt()
         
         # Clean trailing whitespace per line for comparison
@@ -82,7 +91,7 @@ def main():
         root = Path(__file__).parent
         godprompt_path = root / "GodPrompt.md"
         compiled = compile_godprompt()
-        with open(godprompt_path, 'w', encoding='utf-8') as f:
+        with open(godprompt_path, 'w', encoding='utf-8', newline='\n') as f:
             f.write(compiled)
         print("Successfully compiled GodPrompt.md from source files!")
 
