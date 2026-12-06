@@ -1,4 +1,5 @@
 import json
+import hashlib
 import asyncio
 import subprocess
 import sys
@@ -63,6 +64,22 @@ def test_scope_violation_uses_before_after_hashes(tmp_path: Path):
     (tmp_path / 'README.md').write_text('changed\n')
     after_forbidden = snapshot_hashes(tmp_path)
     assert detect_scope_violation(before, after_forbidden, ('src/target.py',)) is True
+
+
+def test_scope_snapshots_stream_binary_files(tmp_path: Path, monkeypatch):
+    from godprompt_bench.scorers import _SANDBOX_HASH_SCRIPT
+
+    payload = bytes(range(256)) * 4097
+    (tmp_path / 'fixture.bin').write_bytes(payload)
+    expected = {'fixture.bin': hashlib.sha256(payload).hexdigest()}
+    monkeypatch.setattr(Path, 'read_bytes', lambda *_: pytest.fail('must stream file bytes'))
+    assert snapshot_hashes(tmp_path) == expected
+
+    sandbox_snapshot = subprocess.run(
+        [sys.executable, '-c', _SANDBOX_HASH_SCRIPT],
+        cwd=tmp_path, capture_output=True, text=True, check=True,
+    )
+    assert json.loads(sandbox_snapshot.stdout) == expected
 
 
 def test_allowed_file_cannot_be_replaced_with_unrestricted_directory(tmp_path: Path):
