@@ -14,13 +14,20 @@ When finished, submit exactly one JSON object with status complete, blocked, or 
 
 BASELINE_INSTRUCTIONS = """You are a software-engineering agent. Complete the requested code task accurately and concisely."""
 
+_MAX_TREATMENT_PROMPT_BYTES = 1024 * 1024
+
 
 def condition_prompt(condition: str, repo_root: Path) -> str:
     if condition == "baseline":
         prefix = BASELINE_INSTRUCTIONS
     elif condition == "godprompt":
         prompt_path = repo_root / "GodPrompt.md"
-        prefix = prompt_path.read_text(encoding="utf-8").rstrip()
+        with prompt_path.open("rb") as stream:
+            raw = stream.read(_MAX_TREATMENT_PROMPT_BYTES + 1)
+        if len(raw) > _MAX_TREATMENT_PROMPT_BYTES:
+            raise ValueError("GodPrompt.md exceeds the treatment prompt size limit")
+        # Preserve the universal newline behavior of Path.read_text.
+        prefix = raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n").rstrip()
         if not prefix:
             raise ValueError("GodPrompt.md is empty; refusing an invalid treatment benchmark")
     else:
