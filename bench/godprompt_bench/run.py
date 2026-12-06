@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from .agent import condition_prompt
-from .corpus import _reject_duplicate_json_keys, load_manifest, validate_manifest
+from .corpus import _read_corpus_json, _reject_duplicate_json_keys, load_manifest, validate_manifest
 from .eval import build_task
 from .export import export_run
 from .models import RunProfile, SampleRecord
@@ -392,7 +392,7 @@ def _create_raw_log_directory(raw_log_dir: Path) -> None:
 def fixture_fingerprints(bench_root: Path, task_ids: tuple[str, ...]) -> dict[str, Any]:
     """Fingerprint selected fixture files, including their hidden verifier content."""
     manifest = json.loads(
-        (bench_root / "tasks" / "manifest.json").read_text(encoding="utf-8"),
+        _read_corpus_json(bench_root / "tasks" / "manifest.json"),
         object_pairs_hook=_reject_duplicate_json_keys,
     )
     fixture_dirs = {item["id"]: item["fixture_dir"] for item in manifest}

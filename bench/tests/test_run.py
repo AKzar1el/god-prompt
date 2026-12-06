@@ -1091,6 +1091,17 @@ def test_fixture_fingerprints_reject_duplicate_manifest_keys(tmp_path: Path):
         fixture_fingerprints(tmp_path, ('task-a',))
 
 
+def test_fixture_fingerprints_reject_oversized_manifest(tmp_path: Path):
+    from godprompt_bench.corpus import _MAX_CORPUS_JSON_BYTES
+
+    tasks = tmp_path / 'tasks'
+    tasks.mkdir()
+    payload = b'[]' + b' ' * (_MAX_CORPUS_JSON_BYTES - 1)
+    (tasks / 'manifest.json').write_bytes(payload)
+    with pytest.raises(ValueError, match='corpus JSON exceeds 1 MiB'):
+        fixture_fingerprints(tmp_path, ('task-a',))
+
+
 def test_fingerprint_hashes_binary_file_without_whole_file_read(tmp_path, monkeypatch):
     from godprompt_bench.run import _sha256
 

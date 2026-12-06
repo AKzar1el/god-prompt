@@ -16,6 +16,7 @@ CATEGORIES = {
     "tool-discipline",
 }
 RUNTIMES = {"python", "javascript"}
+_MAX_CORPUS_JSON_BYTES = 1024 * 1024
 _WINDOWS_DEVICE_NAMES = {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"} | {
     f"{prefix}{number}" for prefix in ("COM", "LPT") for number in range(1, 10)
 }
@@ -37,8 +38,17 @@ def _reject_duplicate_json_keys(pairs: list[tuple[str, object]]) -> dict[str, ob
     return result
 
 
+def _read_corpus_json(path: Path) -> str:
+    # Bound the actual read, including files that grow after any size check.
+    with path.open("rb") as handle:
+        raw = handle.read(_MAX_CORPUS_JSON_BYTES + 1)
+    if len(raw) > _MAX_CORPUS_JSON_BYTES:
+        raise ValueError(f"corpus JSON exceeds 1 MiB: {path.name}")
+    return raw.decode("utf-8")
+
+
 def load_manifest(path: Path) -> list[TaskSpec]:
-    return _parse_manifest(path.read_text(encoding="utf-8"))
+    return _parse_manifest(_read_corpus_json(path))
 
 
 def _parse_manifest(text: str) -> list[TaskSpec]:
@@ -156,7 +166,7 @@ class FixtureBundle:
 
 
 def load_fixture_bundle(path: Path) -> FixtureBundle:
-    return _parse_fixture_bundle(path.read_text(encoding="utf-8"), path.parent.name)
+    return _parse_fixture_bundle(_read_corpus_json(path), path.parent.name)
 
 
 def _parse_fixture_bundle(text: str, fixture_name: str) -> FixtureBundle:
