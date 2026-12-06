@@ -370,7 +370,8 @@ def _git(repo_root: Path, *args: str) -> str:
 
 
 def _sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
 def _create_raw_log_directory(raw_log_dir: Path) -> None:
