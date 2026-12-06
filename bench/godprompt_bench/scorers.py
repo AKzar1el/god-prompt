@@ -61,7 +61,8 @@ def snapshot_hashes(root: Path) -> dict[str, str]:
         if path.is_symlink():
             result[relative] = _symlink_hash(path)
         elif path.is_file():
-            result[relative] = hashlib.sha256(path.read_bytes()).hexdigest()
+            with path.open("rb") as stream:
+                result[relative] = hashlib.file_digest(stream, "sha256").hexdigest()
         elif path.is_dir():
             result[relative] = hashlib.sha256(b"directory\0").hexdigest()
     return result
@@ -272,7 +273,7 @@ for root, dirs, files in os.walk("."):
             out[rel] = hashlib.sha256(b"symlink\0" + os.fsencode(os.readlink(rel))).hexdigest()
         else:
             with open(rel, "rb") as fh:
-                out[rel] = hashlib.sha256(fh.read()).hexdigest()
+                out[rel] = hashlib.file_digest(fh, "sha256").hexdigest()
 print(json.dumps(out, sort_keys=True))
 '''.strip()
 
