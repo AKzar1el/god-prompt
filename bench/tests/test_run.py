@@ -346,7 +346,8 @@ def _custom_profile_file(tmp_path, *, name='one-off', task_count=2, epochs=1, ma
 
 
 @pytest.mark.parametrize('actual_size', [65535, 65536, 65537, 131072])
-def test_custom_profile_bounds_actual_read(monkeypatch, tmp_path, actual_size):
+@pytest.mark.parametrize('custom', [False, True])
+def test_profile_bounds_actual_read(monkeypatch, tmp_path, actual_size, custom):
     from godprompt_bench.run import load_custom_profile
 
     path = _custom_profile_file(tmp_path)
@@ -371,11 +372,13 @@ def test_custom_profile_bounds_actual_read(monkeypatch, tmp_path, actual_size):
         return real_open(self, mode, *args, **kwargs)
 
     monkeypatch.setattr(Path, 'open', open_profile)
+    load = (lambda: load_custom_profile(path, ROOT)) if custom else (lambda: load_profile(path))
     if actual_size > 65536:
-        with pytest.raises(ValueError, match='custom profile JSON exceeds 64 KiB'):
-            load_custom_profile(path, ROOT)
+        label = 'custom profile' if custom else 'profile'
+        with pytest.raises(ValueError, match=f'^{label} JSON exceeds 64 KiB$'):
+            load()
     else:
-        assert load_custom_profile(path, ROOT).name == 'custom-one-off'
+        assert load().name == ('custom-one-off' if custom else 'one-off')
     assert reads == [65537]
 
 

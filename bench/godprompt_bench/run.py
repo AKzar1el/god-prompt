@@ -22,8 +22,20 @@ from .export import export_run
 from .models import RunProfile, SampleRecord
 
 
+_MAX_PROFILE_JSON_BYTES = 64 * 1024
+
+
+def _read_profile_json(path: Path, *, label: str) -> str:
+    # Limit the actual bytes read before decoding or parsing.
+    with path.open("rb") as stream:
+        raw = stream.read(_MAX_PROFILE_JSON_BYTES + 1)
+    if len(raw) > _MAX_PROFILE_JSON_BYTES:
+        raise ValueError(f"{label} JSON exceeds 64 KiB")
+    return raw.decode("utf-8")
+
+
 def load_profile(path: Path) -> RunProfile:
-    return _parse_profile(path.read_text(encoding="utf-8"))
+    return _parse_profile(_read_profile_json(path, label="profile"))
 
 
 def _parse_profile(text: str) -> RunProfile:
@@ -65,13 +77,9 @@ def load_custom_profile(path: Path, bench_root: Path) -> RunProfile:
     """Allow smaller local plans without impersonating frozen reference profiles."""
     if path.suffix.lower() != ".json" or path.is_symlink() or not path.is_file():
         raise ValueError("custom profile must be an existing regular JSON file")
-    if path.stat().st_size > 65536:
+    if path.stat().st_size > _MAX_PROFILE_JSON_BYTES:
         raise ValueError("custom profile JSON exceeds 64 KiB")
-    with path.open("rb") as stream:
-        raw = stream.read(65537)
-    if len(raw) > 65536:
-        raise ValueError("custom profile JSON exceeds 64 KiB")
-    profile = _parse_profile(raw.decode("utf-8"))
+    profile = _parse_profile(_read_profile_json(path, label="custom profile"))
     if not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", profile.name):
         raise ValueError("custom profile name must be a short lowercase identifier")
     if profile.name in ("smoke", "half", "full") or profile.name.startswith("half-frozen"):
