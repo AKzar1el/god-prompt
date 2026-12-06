@@ -73,6 +73,36 @@ def test_valid_output_round_trips_within_limit(compiler, tmp_path, monkeypatch):
     assert result.value.code == 0
 
 
+@pytest.mark.parametrize("replacement", ["  \n", "\t\n", "\u2028", "\u0085", "\x0b"])
+def test_sync_check_rejects_content_drift(compiler, tmp_path, monkeypatch, replacement):
+    output = tmp_path / "GodPrompt.md"
+    changed = compiler.compile_godprompt().replace("\n", replacement, 1).encode("utf-8")
+    output.write_bytes(changed)
+    monkeypatch.setattr(sys, "argv", ["build.py", "--check"])
+    with pytest.raises(SystemExit) as result:
+        compiler.main()
+    assert result.value.code == 1
+    assert output.read_bytes() == changed
+
+
+def test_sync_check_rejects_missing_final_newline(compiler, tmp_path, monkeypatch):
+    output = tmp_path / "GodPrompt.md"
+    output.write_bytes(compiler.compile_godprompt().removesuffix("\n").encode("utf-8"))
+    monkeypatch.setattr(sys, "argv", ["build.py", "--check"])
+    with pytest.raises(SystemExit) as result:
+        compiler.main()
+    assert result.value.code == 1
+
+
+def test_sync_check_accepts_windows_line_endings(compiler, tmp_path, monkeypatch):
+    output = tmp_path / "GodPrompt.md"
+    output.write_bytes(compiler.compile_godprompt().replace("\n", "\r\n").encode("utf-8"))
+    monkeypatch.setattr(sys, "argv", ["build.py", "--check"])
+    with pytest.raises(SystemExit) as result:
+        compiler.main()
+    assert result.value.code == 0
+
+
 @pytest.mark.parametrize("arguments", [["--chek"], ["--chec"], ["--check", "extra"], ["extra"]])
 def test_invalid_cli_arguments_do_not_replace_output(compiler, tmp_path, monkeypatch, arguments):
     output = tmp_path / "GodPrompt.md"
