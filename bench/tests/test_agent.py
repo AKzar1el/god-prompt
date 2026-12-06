@@ -30,6 +30,33 @@ def test_empty_godprompt_file_cannot_silently_run_treatment_as_scaffold(tmp_path
         condition_prompt('godprompt', tmp_path)
 
 
+def test_treatment_prompt_byte_limit_preserves_utf8_and_newlines(tmp_path: Path, monkeypatch):
+    import godprompt_bench.agent as agent
+
+    raw = '# GP\r\n\u00e9\rline\n'.encode('utf-8')
+    monkeypatch.setattr(agent, '_MAX_TREATMENT_PROMPT_BYTES', len(raw))
+    path = tmp_path / 'GodPrompt.md'
+    path.write_bytes(raw)
+    assert condition_prompt('godprompt', tmp_path) == '# GP\n\u00e9\nline\n\n' + COMMON_AGENT_INSTRUCTIONS
+    path.write_bytes(raw + b' ')
+    with pytest.raises(ValueError, match='GodPrompt.md.*size limit'):
+        condition_prompt('godprompt', tmp_path)
+    assert condition_prompt('baseline', tmp_path).endswith(COMMON_AGENT_INSTRUCTIONS)
+
+
+def test_treatment_prompt_rejects_oversize_before_decoding(tmp_path: Path, monkeypatch):
+    import godprompt_bench.agent as agent
+
+    monkeypatch.setattr(agent, '_MAX_TREATMENT_PROMPT_BYTES', 4)
+    path = tmp_path / 'GodPrompt.md'
+    path.write_bytes(b'\xff' * 5)
+    with pytest.raises(ValueError, match='GodPrompt.md.*size limit'):
+        condition_prompt('godprompt', tmp_path)
+    path.write_bytes(b'\xff')
+    with pytest.raises(UnicodeDecodeError):
+        condition_prompt('godprompt', tmp_path)
+
+
 def test_fixture_bundle_keeps_hidden_verifier_out_of_model_files():
     root = Path(__file__).parents[1]
     bundle = load_fixture_bundle(root / 'tasks' / 'impl-py-slugify' / 'fixture.json')
