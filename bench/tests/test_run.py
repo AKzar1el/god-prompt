@@ -1091,6 +1091,18 @@ def test_fixture_fingerprints_reject_duplicate_manifest_keys(tmp_path: Path):
         fixture_fingerprints(tmp_path, ('task-a',))
 
 
+def test_fingerprint_hashes_binary_file_without_whole_file_read(tmp_path, monkeypatch):
+    from godprompt_bench.run import _sha256
+
+    payload = bytes(range(256)) * 4097
+    path = tmp_path / 'fixture.bin'
+    path.write_bytes(payload)
+    expected = hashlib.sha256(payload).hexdigest()
+    monkeypatch.setattr(Path, 'read_bytes', lambda *_: pytest.fail('must stream file bytes'))
+
+    assert _sha256(path) == expected
+
+
 def test_sample_coverage_rejects_missing_duplicate_and_extra_samples():
     profile = RunProfile(name='tiny', task_ids=('task-a', 'task-b'), epochs=2,
                          max_messages=10, max_time_seconds=30, max_output_tokens=1000)
