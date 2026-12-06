@@ -1,3 +1,4 @@
+import argparse
 import os
 import stat
 import sys
@@ -94,7 +95,13 @@ def compile_godprompt():
     return compiled
 
 def main():
-    if len(sys.argv) > 1 and sys.argv[1] == '--check':
+    parser = argparse.ArgumentParser(
+        description='Compile GodPrompt.md from its source files.',
+        allow_abbrev=False,
+    )
+    parser.add_argument('--check', action='store_true', help='Verify synchronization without writing.')
+    args = parser.parse_args()
+    if args.check:
         root = Path(__file__).parent
         godprompt_path = root / "GodPrompt.md"
         existing = read_prompt(godprompt_path)
