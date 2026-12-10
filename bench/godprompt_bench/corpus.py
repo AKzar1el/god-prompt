@@ -184,11 +184,17 @@ def _parse_fixture_bundle(text: str, fixture_name: str) -> FixtureBundle:
     for relative in files:
         _validate_relative(relative, "fixture file", fixture_name)
     folded_paths = {relative.casefold() for relative in files}
-    if len(folded_paths) != len(files) or any(
-        parent.as_posix().casefold() in folded_paths
-        for relative in files for parent in PurePosixPath(relative).parents
-    ):
+    if len(folded_paths) != len(files):
         raise ValueError("fixture files contain conflicting paths")
+    # Parent directories must also have one spelling across case-sensitive and
+    # case-insensitive hosts, even when their individual files do not collide.
+    directory_spellings: dict[str, str] = {}
+    for relative in files:
+        for parent in PurePosixPath(relative).parents:
+            spelling = parent.as_posix()
+            folded = spelling.casefold()
+            if folded in folded_paths or directory_spellings.setdefault(folded, spelling) != spelling:
+                raise ValueError("fixture files contain conflicting paths")
     if not isinstance(verifier, str) or not verifier.strip():
         raise ValueError("fixture hidden_verifier must be non-empty")
     if not isinstance(expected, bool):

@@ -228,6 +228,8 @@ def test_fixture_rejects_file_and_directory_path_conflicts(tmp_path: Path, files
     {'src/Readme.md': 'first', 'src/README.md': 'second'},
     {'SRC/app.py': 'first', 'src/app.py': 'second'},
     {'src': 'a regular file', 'SRC/app.py': 'child of that file'},
+    {'Src/a.py': 'first', 'src/b.py': 'second'},
+    {'src/Nested/a.py': 'first', 'src/nested/deeper/b.py': 'second'},
 ))
 def test_fixture_rejects_case_insensitive_path_collisions(tmp_path: Path, files: dict[str, str]):
     # Windows aliases these paths even when the Linux sandbox keeps them distinct.
@@ -239,6 +241,17 @@ def test_fixture_rejects_case_insensitive_path_collisions(tmp_path: Path, files:
     }), encoding='utf-8')
     with pytest.raises(ValueError, match='fixture files contain conflicting paths'):
         load_fixture_bundle(fixture)
+
+
+def test_fixture_accepts_consistent_directory_spelling(tmp_path: Path):
+    files = {'Src/a.py': 'first', 'Src/Nested/b.py': 'second', 'Src/Nested/c.py': 'third'}
+    fixture = tmp_path / 'fixture.json'
+    fixture.write_text(json.dumps({
+        'files': files,
+        'hidden_verifier': 'assert True',
+        'starter_expected_pass': False,
+    }), encoding='utf-8')
+    assert load_fixture_bundle(fixture).files == files
 
 
 def test_all_fixture_directories_exist_and_are_safe():
