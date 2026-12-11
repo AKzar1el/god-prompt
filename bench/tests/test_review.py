@@ -218,6 +218,66 @@ def test_review_pairs_conditions_without_leaking_task_ids_or_counting_infra(
     assert "not a performance claim" in markdown.lower()
 
 
+def test_review_compares_resources_only_for_mutually_passing_pairs(exported, tmp_path):
+    from godprompt_bench.review import render_markdown, review_result
+
+    rows = [
+        replace(record("baseline"), task_id="private-a", input_tokens=10,
+                output_tokens=5, retries=1),
+        replace(record("godprompt"), task_id="private-a", input_tokens=20,
+                output_tokens=3, failed_tool_calls=2),
+        replace(record("baseline"), task_id="private-b", input_tokens=None,
+                output_tokens=2),
+        replace(record("godprompt"), task_id="private-b", input_tokens=100,
+                output_tokens=7),
+        replace(record("baseline"), task_id="private-scope", input_tokens=900),
+        replace(record("godprompt"), task_id="private-scope", scope_violation=True),
+        replace(record("baseline"), task_id="private-fail", input_tokens=800),
+        replace(record("godprompt", passed=False), task_id="private-fail"),
+        replace(record("baseline"), task_id="private-infra", input_tokens=700),
+        replace(record("godprompt", infra="sandbox unavailable"), task_id="private-infra"),
+        replace(record("baseline"), task_id="private-missing"),
+        replace(record("baseline"), task_id="private-category"),
+        replace(record("godprompt"), task_id="private-category", category="verification"),
+    ]
+    manifest = json.loads((exported / "manifest.json").read_text(encoding="utf-8"))
+    manifest.update(run_id="resource-pairs", requested_samples=len(rows),
+                    completed_samples=len(rows) - 1, infrastructure_failures=1)
+    folder = tmp_path / "resource-pairs"
+    export_run(folder, manifest, rows, [])
+
+    report = review_result(folder)
+    resources = report["within_run_both_pass_resources"]
+    assert resources["both_pass_task_epochs"] == report["within_run_condition_pairs"]["both_pass"] == 2
+    assert resources["metrics"] == {
+        "input_tokens": {"observed_pairs": 1, "missing_pairs": 1,
+                         "baseline_total": 10, "godprompt_total": 20, "delta": 10},
+        "output_tokens": {"observed_pairs": 2, "missing_pairs": 0,
+                          "baseline_total": 7, "godprompt_total": 10, "delta": 3},
+        "failed_tool_calls": {"observed_pairs": 2, "missing_pairs": 0,
+                              "baseline_total": 0, "godprompt_total": 2, "delta": 2},
+        "retries": {"observed_pairs": 2, "missing_pairs": 0,
+                    "baseline_total": 1, "godprompt_total": 0, "delta": -1},
+    }
+    markdown = render_markdown(report)
+    assert "Mutually passing task-epochs" in markdown
+    assert "| Input tokens | 1 | 1 | 10 | 20 | +10 |" in markdown
+    assert "private-" not in markdown
+    assert "private-" not in json.dumps(resources)
+
+
+def test_review_reports_unknown_resource_usage_when_no_pairs_pass(exported):
+    from godprompt_bench.review import render_markdown, review_result
+
+    report = review_result(exported)
+    resources = report["within_run_both_pass_resources"]
+    assert resources["both_pass_task_epochs"] == 0
+    for metric in resources["metrics"].values():
+        assert metric == {"observed_pairs": 0, "missing_pairs": 0,
+                          "baseline_total": None, "godprompt_total": None, "delta": None}
+    assert "| Input tokens | 0 | 0 | n/a | n/a | n/a |" in render_markdown(report)
+
+
 def test_paired_cluster_bootstrap_is_deterministic_and_keeps_epochs_together():
     from godprompt_bench.review import _paired_cluster_uncertainty
 
