@@ -7,6 +7,7 @@ It is not an attestation of model identity, runner execution or publication qual
 from __future__ import annotations
 
 import argparse
+from collections.abc import Iterator
 from contextlib import ExitStack
 import csv
 import hashlib
@@ -372,6 +373,24 @@ def _paired_cluster_uncertainty(
     return result
 
 
+def _matched_condition_pairs(
+    records: list[SampleRecord],
+) -> Iterator[tuple[SampleRecord, SampleRecord] | None]:
+    """Yield one eligible pair or one exclusion per observed task-epoch."""
+    pairs: dict[tuple[str, int], dict[str, SampleRecord]] = {}
+    for record in records:
+        pairs.setdefault((record.task_id, record.epoch), {})[record.condition] = record
+    for pair in pairs.values():
+        baseline, godprompt = pair.get("baseline"), pair.get("godprompt")
+        if (baseline is None or godprompt is None
+                or baseline.category != godprompt.category
+                or baseline.infrastructure_error is not None
+                or godprompt.infrastructure_error is not None):
+            yield None
+        else:
+            yield baseline, godprompt
+
+
 def _within_run_condition_pairs(
     records: list[SampleRecord],
 ) -> dict[str, Any]:
@@ -382,23 +401,52 @@ def _within_run_condition_pairs(
         category: {**{key: 0 for key in _PAIR_OUTCOMES}, "paired_task_epochs": 0}
         for category in sorted({record.category for record in records})
     }
-    pairs: dict[tuple[str, int], dict[str, SampleRecord]] = {}
-    for record in records:
-        pairs.setdefault((record.task_id, record.epoch), {})[record.condition] = record
-    for pair in pairs.values():
-        baseline, godprompt = pair.get("baseline"), pair.get("godprompt")
-        if (baseline is None or godprompt is None
-                or baseline.category != godprompt.category
-                or baseline.infrastructure_error is not None
-                or godprompt.infrastructure_error is not None):
+    for pair in _matched_condition_pairs(records):
+        if pair is None:
             totals["unpaired_task_epochs"] += 1
             continue
+        baseline, godprompt = pair
         outcome = _pair_outcome(_effective_pass(baseline), _effective_pass(godprompt))
         totals[outcome] += 1
         totals["paired_task_epochs"] += 1
         by_category[baseline.category][outcome] += 1
         by_category[baseline.category]["paired_task_epochs"] += 1
     return {**totals, "by_category": by_category}
+
+
+def _within_run_both_pass_resources(records: list[SampleRecord]) -> dict[str, Any]:
+    """Compare observed resource counts only where both conditions passed."""
+    both_pass = 0
+    totals = {
+        field: {"observed_pairs": 0, "baseline_total": 0, "godprompt_total": 0}
+        for field in _RESOURCE_FIELDS
+    }
+    for pair in _matched_condition_pairs(records):
+        if pair is None:
+            continue
+        baseline, godprompt = pair
+        if not (_effective_pass(baseline) and _effective_pass(godprompt)):
+            continue
+        both_pass += 1
+        for field, counts in totals.items():
+            earlier, later = getattr(baseline, field), getattr(godprompt, field)
+            if earlier is None or later is None:
+                continue
+            counts["observed_pairs"] += 1
+            counts["baseline_total"] += earlier
+            counts["godprompt_total"] += later
+
+    metrics = {}
+    for field, counts in totals.items():
+        observed = counts["observed_pairs"]
+        metrics[field] = {
+            "observed_pairs": observed,
+            "missing_pairs": both_pass - observed,
+            "baseline_total": counts["baseline_total"] if observed else None,
+            "godprompt_total": counts["godprompt_total"] if observed else None,
+            "delta": counts["godprompt_total"] - counts["baseline_total"] if observed else None,
+        }
+    return {"both_pass_task_epochs": both_pass, "metrics": metrics}
 
 
 def _cross_run_condition_pair_transitions(
@@ -622,6 +670,7 @@ def _review_snapshot(
         "conditions": {name: recomputed[name] for name in ("baseline", "godprompt")},
         "by_category": recomputed["by_category"],
         "within_run_condition_pairs": _within_run_condition_pairs(records),
+        "within_run_both_pass_resources": _within_run_both_pass_resources(records),
         "paired_pass_uncertainty": _paired_cluster_uncertainty(records, cautions),
         "cautions": cautions,
         "note": "Counts and summaries were checked against local export rows; "
@@ -1015,6 +1064,27 @@ def render_markdown(report: dict[str, Any]) -> str:
                 f"{counts['baseline_pass_godprompt_fail']} | "
                 f"{counts['both_pass']} | {counts['both_fail']} | "
                 f"{counts['paired_task_epochs']} |"
+            )
+        resources = report["within_run_both_pass_resources"]
+        lines += [
+            "", f"**Mutually passing task-epochs:** {resources['both_pass_task_epochs']}. "
+            "Resource totals below use only pairs where both scope-aware outcomes passed "
+            "and the metric was recorded for both conditions. Delta is GodPrompt minus "
+            "baseline; missing usage is not zero. These are descriptive, selected-pair "
+            "counts, not evidence of efficiency or comparable model execution.",
+            "", "| Metric | Observed pairs | Missing pairs | Baseline total | GodPrompt total | Delta |",
+            "| --- | ---: | ---: | ---: | ---: | ---: |",
+        ]
+        for field in _RESOURCE_FIELDS:
+            counts = resources["metrics"][field]
+            baseline_total = counts["baseline_total"]
+            godprompt_total = counts["godprompt_total"]
+            lines.append(
+                f"| {field.replace('_', ' ').capitalize()} | {counts['observed_pairs']} | "
+                f"{counts['missing_pairs']} | "
+                f"{baseline_total if baseline_total is not None else 'n/a'} | "
+                f"{godprompt_total if godprompt_total is not None else 'n/a'} | "
+                f"{_count_change(counts['delta'])} |"
             )
         uncertainty = report["paired_pass_uncertainty"]
         bounds = uncertainty["interval_95"]
