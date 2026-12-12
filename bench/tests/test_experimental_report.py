@@ -105,6 +105,63 @@ def test_missing_usage_remains_unknown_on_matched_triplets():
     assert report["conditions"][THIRD]["output_tokens"] == 5
 
 
+def test_paired_resources_compare_only_mutually_passing_complete_triplets():
+    rows = [
+        row("baseline", input_tokens=100, output_tokens=0),
+        row("godprompt", input_tokens=80, output_tokens=0),
+        row(THIRD, input_tokens=60, output_tokens=None),
+        row("baseline", epoch=2, input_tokens=20, output_tokens=None),
+        row("godprompt", epoch=2, input_tokens=None, output_tokens=8),
+        row(THIRD, epoch=2, input_tokens=10, output_tokens=5, scope_violation=True),
+        row("baseline", task="private-failure", passed=False, input_tokens=999),
+        row("godprompt", task="private-failure", input_tokens=40),
+        row(THIRD, task="private-failure", input_tokens=30),
+        row("baseline", task="private-incomplete", input_tokens=999),
+        row("godprompt", task="private-incomplete", input_tokens=999),
+        row("baseline", task="private-infra", input_tokens=999),
+        row("godprompt", task="private-infra", input_tokens=999),
+        row(THIRD, task="private-infra", infra="private incident"),
+    ]
+    report = summarize_experimental_triplets(rows)
+    resources = report["paired_both_pass_resources"]
+    expected = {
+        "godprompt_vs_baseline": (2, 1, 100, 80, -20),
+        f"{THIRD}_vs_baseline": (1, 1, 100, 60, -40),
+        f"{THIRD}_vs_godprompt": (2, 2, 120, 90, -30),
+    }
+    for comparison, (both_pass, observed, reference, candidate, delta) in expected.items():
+        result = resources[comparison]
+        assert result["both_pass_task_epochs"] == both_pass
+        assert result["both_pass_task_epochs"] == report["paired_outcomes"][comparison]["both_pass"]
+        assert result["metrics"]["input_tokens"] == {
+            "observed_pairs": observed, "missing_pairs": both_pass - observed,
+            "reference_total": reference, "candidate_total": candidate, "delta": delta,
+        }
+    assert resources["godprompt_vs_baseline"]["metrics"]["output_tokens"] == {
+        "observed_pairs": 1, "missing_pairs": 1,
+        "reference_total": 0, "candidate_total": 0, "delta": 0,
+    }
+    assert resources[f"{THIRD}_vs_baseline"]["metrics"]["output_tokens"] == {
+        "observed_pairs": 0, "missing_pairs": 1,
+        "reference_total": None, "candidate_total": None, "delta": None,
+    }
+    assert resources == summarize_experimental_triplets(reversed(rows))["paired_both_pass_resources"]
+    assert "private-" not in json.dumps(resources, allow_nan=False)
+
+
+def test_paired_resources_unobserved_or_invalid_counts_are_not_zero():
+    for rows in ([row("baseline"), row("godprompt")], [
+        row("baseline", input_tokens=-1), row("godprompt", input_tokens=True),
+        row(THIRD, input_tokens=10),
+    ]):
+        report = summarize_experimental_triplets(rows)
+        for result in report["paired_both_pass_resources"].values():
+            assert result["metrics"]["input_tokens"] == {
+                "observed_pairs": 0, "missing_pairs": result["both_pass_task_epochs"],
+                "reference_total": None, "candidate_total": None, "delta": None,
+            }
+
+
 def test_epochs_are_matched_separately_but_not_treated_as_independent_tasks():
     rows = [
         row(c, epoch=e)
@@ -372,6 +429,9 @@ def test_offline_triplet_markdown_cli_is_copyable_and_redacted(tmp_path):
     assert "| baseline | 0.0% | 1 |" in result.stdout
     assert "| godprompt | 100.0% | 1 |" in result.stdout
     assert "| godprompt vs baseline |" in result.stdout
+    assert "Mutually passing resource counts" in result.stdout
+    assert "| experimental MCP contract vs godprompt | Input tokens | 1 | 0 | 10 | 10 | 0 |" in result.stdout
+    assert "| godprompt vs baseline | Input tokens | 0 | 0 | n/a | n/a | n/a |" in result.stdout
     assert "**Matched task-epochs:** 1" in result.stdout
     assert "**Excluded task-epochs:** 1" in result.stdout
     assert "withheld" in result.stdout

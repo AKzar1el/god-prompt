@@ -179,6 +179,15 @@ pairs for each arm comparison.
 All four buckets sum to `matched_task_epochs`; a scoped violation is not a
 pass. These descriptive matched counts do not establish causal uplift or
 independence across repeated epochs.
+The additive `paired_both_pass_resources` field and Markdown table compare
+input/output tokens, failed tool calls and retries for each of the three arm
+comparisons, only on complete, non-infrastructure-failed triples where both
+compared arms passed without scope violations. Each metric reports its observed
+and missing pair counts, totals on the same observed subset, and the candidate
+minus reference delta. An unobserved metric has `null` totals and delta, not
+zero; an observed zero remains zero. Different comparisons or metrics can use
+different subsets. These are descriptive resource counts, not a causal or
+authenticated efficiency claim.
 The separate `paired_pass_uncertainty` field adds an exploratory 95% percentile
 bootstrap interval for the scope-safe pass-rate difference in each comparison.
 It resamples entire task clusters, keeping repeated epochs together, with a
