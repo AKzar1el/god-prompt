@@ -7,7 +7,7 @@ It is not an attestation of model identity, runner execution or publication qual
 from __future__ import annotations
 
 import argparse
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import ExitStack
 import csv
 import hashlib
@@ -416,25 +416,35 @@ def _within_run_condition_pairs(
 
 def _within_run_both_pass_resources(records: list[SampleRecord]) -> dict[str, Any]:
     """Compare observed resource counts only where both conditions passed."""
+    return _both_pass_resource_totals(
+        _matched_condition_pairs(records), reference_label="baseline", candidate_label="godprompt",
+    )
+
+
+def _both_pass_resource_totals(
+    pairs: Iterable[tuple[SampleRecord, SampleRecord] | None], *,
+    reference_label: str = "reference", candidate_label: str = "candidate",
+) -> dict[str, Any]:
+    """Summarize already-aligned (reference, candidate) pairs with shared coverage."""
     both_pass = 0
     totals = {
-        field: {"observed_pairs": 0, "baseline_total": 0, "godprompt_total": 0}
+        field: {"observed_pairs": 0, "reference_total": 0, "candidate_total": 0}
         for field in _RESOURCE_FIELDS
     }
-    for pair in _matched_condition_pairs(records):
+    for pair in pairs:
         if pair is None:
             continue
-        baseline, godprompt = pair
-        if not (_effective_pass(baseline) and _effective_pass(godprompt)):
+        reference, candidate = pair
+        if not (_effective_pass(reference) and _effective_pass(candidate)):
             continue
         both_pass += 1
         for field, counts in totals.items():
-            earlier, later = getattr(baseline, field), getattr(godprompt, field)
-            if earlier is None or later is None:
+            earlier, later = getattr(reference, field), getattr(candidate, field)
+            if type(earlier) is not int or type(later) is not int or earlier < 0 or later < 0:
                 continue
             counts["observed_pairs"] += 1
-            counts["baseline_total"] += earlier
-            counts["godprompt_total"] += later
+            counts["reference_total"] += earlier
+            counts["candidate_total"] += later
 
     metrics = {}
     for field, counts in totals.items():
@@ -442,9 +452,9 @@ def _within_run_both_pass_resources(records: list[SampleRecord]) -> dict[str, An
         metrics[field] = {
             "observed_pairs": observed,
             "missing_pairs": both_pass - observed,
-            "baseline_total": counts["baseline_total"] if observed else None,
-            "godprompt_total": counts["godprompt_total"] if observed else None,
-            "delta": counts["godprompt_total"] - counts["baseline_total"] if observed else None,
+            f"{reference_label}_total": counts["reference_total"] if observed else None,
+            f"{candidate_label}_total": counts["candidate_total"] if observed else None,
+            "delta": counts["candidate_total"] - counts["reference_total"] if observed else None,
         }
     return {"both_pass_task_epochs": both_pass, "metrics": metrics}
 

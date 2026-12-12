@@ -17,7 +17,8 @@ from .models import SampleRecord
 from .review import (
     _percentage_points, _percent, _read_scores, _task_cluster_interval,
     _UNCERTAINTY_MIN_TASKS, _UNCERTAINTY_RESAMPLES, _read_bounded,
-    _no_nonfinite, _reject_duplicate_json_keys,
+    _no_nonfinite, _reject_duplicate_json_keys, _both_pass_resource_totals,
+    _RESOURCE_FIELDS,
 )
 
 
@@ -130,12 +131,16 @@ def summarize_experimental_triplets(records: Iterable[SampleRecord]) -> dict:
     }
     paired_outcomes = {}
     paired_pass_uncertainty = {}
+    paired_both_pass_resources = {}
     for candidate, reference in (
         ("godprompt", "baseline"),
         (EXPERIMENTAL_CONDITION, "baseline"),
         (EXPERIMENTAL_CONDITION, "godprompt"),
     ):
         pairs = list(zip(scope_safe_passes[candidate], scope_safe_passes[reference]))
+        paired_both_pass_resources[f"{candidate}_vs_{reference}"] = _both_pass_resource_totals(
+            zip(aligned[reference], aligned[candidate]),
+        )
         paired_outcomes[f"{candidate}_vs_{reference}"] = {
             "matched_task_epochs": len(pairs),
             "both_pass": sum(
@@ -200,6 +205,7 @@ def summarize_experimental_triplets(records: Iterable[SampleRecord]) -> dict:
         "pass_rate_delta_vs_baseline": deltas,
         "paired_outcomes": paired_outcomes,
         "paired_pass_uncertainty": paired_pass_uncertainty,
+        "paired_both_pass_resources": paired_both_pass_resources,
         "cautions": cautions,
     }
 
@@ -280,6 +286,31 @@ def render_markdown(report: dict) -> str:
         "Intervals, when present, use a deterministic 2048-resample paired "
         "task-cluster bootstrap. Repeated epochs stay within each task; "
         "excluded or incomplete triples suppress intervals.",
+        "",
+        "**Mutually passing resource counts:** Each comparison uses only complete, "
+        "nonfailed triples where both compared arms passed without scope violations. "
+        "Totals use the same observed pairs for each metric; delta is candidate minus "
+        "reference. Missing usage is not zero. These selected-pair counts do not "
+        "establish efficiency or comparable model execution.",
+        "",
+        "| Comparison | Metric | Observed pairs | Missing pairs | Reference total | Candidate total | Delta |",
+        "| --- | --- | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for candidate, reference in (
+        ("godprompt", "baseline"),
+        (EXPERIMENTAL_CONDITION, "baseline"),
+        (EXPERIMENTAL_CONDITION, "godprompt"),
+    ):
+        metrics = report["paired_both_pass_resources"][f"{candidate}_vs_{reference}"]["metrics"]
+        for field in _RESOURCE_FIELDS:
+            counts = metrics[field]
+            totals = [counts[key] for key in ("reference_total", "candidate_total", "delta")]
+            rendered = " | ".join(str(value) if value is not None else "n/a" for value in totals)
+            lines.append(
+                f"| {labels[candidate]} vs {labels[reference]} | {field.replace('_', ' ').capitalize()} | "
+                f"{counts['observed_pairs']} | {counts['missing_pairs']} | {rendered} |"
+            )
+    lines += [
         "",
         "**Cautions:** " + ", ".join(report["cautions"]),
         "",
