@@ -250,6 +250,14 @@ their explicit withholding reasons, with no private task identifiers. It does
 not inspect a manifest, authenticate the input, run agents/providers, or export task IDs,
 private incident text or trajectories. Do not pass its output off as a
 verified experiment merely because the input CSV was parsed successfully.
+The additive `coverage_diagnostics` JSON field and Markdown exclusion table
+separate missing-only, infrastructure-failed-only and overlapping task-epochs,
+and show missing and infrastructure-failed row counts per arm. The three
+exclusive buckets sum to `excluded_task_epochs`; per-arm counts can overlap
+across arms. Coverage-gate failures also include the exclusive counts on stderr
+without emitting a performance summary. Diagnostics cover observed identities
+only; use the caller identity plan to detect entirely absent task-epochs.
+No raw failure messages or task identifiers are included.
 For a caller who already knows the planned number of task/epoch identities,
 `--expected-task-epochs N` is an opt-in exit-code gate: it emits no summary and
 returns 2 unless exactly N identities appear and every one has all three

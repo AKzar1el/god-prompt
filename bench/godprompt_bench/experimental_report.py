@@ -97,15 +97,37 @@ def summarize_experimental_triplets(records: Iterable[SampleRecord]) -> dict:
 
     aligned = {condition: [] for condition in _CONDITIONS}
     excluded = 0
+    coverage_diagnostics = {
+        "missing_only_task_epochs": 0,
+        "infrastructure_only_task_epochs": 0,
+        "missing_and_infrastructure_task_epochs": 0,
+        "by_condition": {
+            condition: {"missing": 0, "infrastructure_failed": 0}
+            for condition in _CONDITIONS
+        },
+    }
     distinct_tasks: set[str] = set()
     included_task_ids: list[str] = []
     for (task_id, _epoch), group in groups.items():
         if len({record.category for record in group.values()}) != 1:
             raise ValueError("inconsistent experimental task category")
-        if len(group) != len(_CONDITIONS) or any(
-            record.infrastructure_error is not None for record in group.values()
-        ):
+        missing = [condition for condition in _CONDITIONS if condition not in group]
+        failed = [
+            condition for condition, record in group.items()
+            if record.infrastructure_error is not None
+        ]
+        if missing or failed:
             excluded += 1
+            for condition in missing:
+                coverage_diagnostics["by_condition"][condition]["missing"] += 1
+            for condition in failed:
+                coverage_diagnostics["by_condition"][condition]["infrastructure_failed"] += 1
+            if missing and failed:
+                coverage_diagnostics["missing_and_infrastructure_task_epochs"] += 1
+            elif missing:
+                coverage_diagnostics["missing_only_task_epochs"] += 1
+            else:
+                coverage_diagnostics["infrastructure_only_task_epochs"] += 1
             continue
         for condition in _CONDITIONS:
             aligned[condition].append(group[condition])
@@ -200,6 +222,7 @@ def summarize_experimental_triplets(records: Iterable[SampleRecord]) -> dict:
         "performance_claim_verified": False,
         "matched_task_epochs": len(aligned["baseline"]),
         "excluded_task_epochs": excluded,
+        "coverage_diagnostics": coverage_diagnostics,
         "distinct_tasks": len(distinct_tasks),
         "conditions": summaries,
         "pass_rate_delta_vs_baseline": deltas,
@@ -208,6 +231,15 @@ def summarize_experimental_triplets(records: Iterable[SampleRecord]) -> dict:
         "paired_both_pass_resources": paired_both_pass_resources,
         "cautions": cautions,
     }
+
+
+def _coverage_exclusion_summary(report: dict) -> str:
+    diagnostics = report["coverage_diagnostics"]
+    return (
+        f"missing only={diagnostics['missing_only_task_epochs']}, "
+        f"infrastructure only={diagnostics['infrastructure_only_task_epochs']}, "
+        f"both={diagnostics['missing_and_infrastructure_task_epochs']}"
+    )
 
 
 def render_markdown(report: dict) -> str:
@@ -239,6 +271,18 @@ def render_markdown(report: dict) -> str:
             f"**Caller coverage gate:** {label} matched "
             f"({coverage['expected_task_epochs']} task-epochs); provenance not verified."
         )
+    lines += [
+        "",
+        "**Excluded task-epoch diagnostics:** " + _coverage_exclusion_summary(report) + ".",
+        "Counts cover observed task-epochs only; entirely absent identities require a caller plan. "
+        "A task-epoch can have missing or failed rows in multiple arms.",
+        "",
+        "| Condition | Missing rows | Infrastructure-failed rows |",
+        "| --- | ---: | ---: |",
+    ]
+    for condition in _CONDITIONS:
+        counts = report["coverage_diagnostics"]["by_condition"][condition]
+        lines.append(f"| {labels[condition]} | {counts['missing']} | {counts['infrastructure_failed']} |")
     lines += [
         "",
         "| Condition | Scope-safe pass rate | Matched samples | Scope violations | False completions |",
@@ -373,7 +417,7 @@ def main(argv: list[str] | None = None) -> int:
                 "Offline triplet coverage failed: expected task-epochs must match "
                 "observed identities, with no incomplete or failed triples "
                 f"(expected={args.expected_task_epochs}, observed={observed}, "
-                f"excluded={report['excluded_task_epochs']})",
+                f"excluded={report['excluded_task_epochs']}; {_coverage_exclusion_summary(report)})",
                 file=sys.stderr,
             )
             return 2
@@ -391,7 +435,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"(expected={len(expected)}, observed={len(observed)}, "
                 f"missing={len(expected - observed)}, "
                 f"unexpected={len(observed - expected)}, "
-                f"excluded={report['excluded_task_epochs']})",
+                f"excluded={report['excluded_task_epochs']}; {_coverage_exclusion_summary(report)})",
                 file=sys.stderr,
             )
             return 2

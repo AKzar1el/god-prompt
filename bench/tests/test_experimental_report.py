@@ -51,6 +51,11 @@ def test_matched_triplets_summarize_effective_outcomes_without_raw_identifiers()
     assert report["conditions"][THIRD]["pass_rate"] == 0.5
     assert report["conditions"][THIRD]["scope_violations"] == 1
     assert report["pass_rate_delta_vs_baseline"] == {"godprompt": 0.0, THIRD: 0.0}
+    assert report["coverage_diagnostics"]["missing_only_task_epochs"] == 0
+    assert report["coverage_diagnostics"]["infrastructure_only_task_epochs"] == 0
+    assert report["coverage_diagnostics"]["missing_and_infrastructure_task_epochs"] == 0
+    assert all(counts == {"missing": 0, "infrastructure_failed": 0}
+               for counts in report["coverage_diagnostics"]["by_condition"].values())
     serialized = json.dumps(report, allow_nan=False)
     assert "private-task" not in serialized
     assert "not_causal" in report["cautions"]
@@ -88,6 +93,37 @@ def test_descriptive_delta_uses_only_matched_scope_safe_outcomes():
     assert report["excluded_task_epochs"] == 1
     assert report["pass_rate_delta_vs_baseline"] == {"godprompt": 1.0, THIRD: 0.0}
     assert report["performance_claim_verified"] is False
+
+
+def test_coverage_diagnostics_distinguish_missing_and_failed_arms():
+    rows = [
+        row("baseline", task="private-missing"),
+        row("godprompt", task="private-missing"),
+        row("baseline", task="private-failed", infra="private incident"),
+        row("godprompt", task="private-failed"),
+        row(THIRD, task="private-failed"),
+        row("baseline", task="private-overlap"),
+        row(THIRD, task="private-overlap", infra="private incident"),
+        row("baseline", task="private-good"),
+        row("godprompt", task="private-good"),
+        row(THIRD, task="private-good", scope_violation=True),
+    ]
+    report = summarize_experimental_triplets(rows)
+    diagnostics = report["coverage_diagnostics"]
+    assert diagnostics == {
+        "missing_only_task_epochs": 1,
+        "infrastructure_only_task_epochs": 1,
+        "missing_and_infrastructure_task_epochs": 1,
+        "by_condition": {
+            "baseline": {"missing": 0, "infrastructure_failed": 1},
+            "godprompt": {"missing": 1, "infrastructure_failed": 0},
+            THIRD: {"missing": 1, "infrastructure_failed": 1},
+        },
+    }
+    assert report["excluded_task_epochs"] == 3
+    assert report["matched_task_epochs"] == 1
+    assert diagnostics == summarize_experimental_triplets(reversed(rows))["coverage_diagnostics"]
+    assert "private-" not in json.dumps(diagnostics)
 
 
 def test_no_paired_samples_does_not_invent_zero_rates_or_uplift():
@@ -406,6 +442,8 @@ def test_offline_triplet_cli_reports_pairs_without_private_source_rows(tmp_path)
     assert parsed["performance_claim_verified"] is False
     assert parsed["matched_task_epochs"] == 1
     assert parsed["excluded_task_epochs"] == 1
+    assert parsed["coverage_diagnostics"]["infrastructure_only_task_epochs"] == 1
+    assert parsed["coverage_diagnostics"]["by_condition"][THIRD]["infrastructure_failed"] == 1
     assert parsed["paired_outcomes"]["godprompt_vs_baseline"]["candidate_only_pass"] == 1
     assert "private-" not in result.stdout
     assert "credential" not in result.stdout
@@ -434,6 +472,8 @@ def test_offline_triplet_markdown_cli_is_copyable_and_redacted(tmp_path):
     assert "| godprompt vs baseline | Input tokens | 0 | 0 | n/a | n/a | n/a |" in result.stdout
     assert "**Matched task-epochs:** 1" in result.stdout
     assert "**Excluded task-epochs:** 1" in result.stdout
+    assert "missing only=0, infrastructure only=1, both=0" in result.stdout
+    assert "| experimental MCP contract | 0 | 1 |" in result.stdout
     assert "withheld" in result.stdout
     assert "not independently verified" in result.stdout
     assert "private-" not in result.stdout
@@ -505,6 +545,7 @@ def test_offline_triplet_cli_expected_coverage_rejects_exclusions_and_bad_bounds
     assert excluded.returncode == 2
     assert not excluded.stdout
     assert "coverage" in excluded.stderr.lower()
+    assert "missing only=1, infrastructure only=0, both=0" in excluded.stderr
     assert "private-" not in excluded.stderr
     for invalid in ("0", "-1"):
         rejected = _run_offline_report(tmp_path, "--expected-task-epochs", invalid)
@@ -625,6 +666,7 @@ def test_offline_triplet_manifest_incomplete_reports_exclusion_count(tmp_path):
     assert "missing=0" in result.stderr
     assert "unexpected=0" in result.stderr
     assert "excluded=1" in result.stderr
+    assert "missing only=1, infrastructure only=0, both=0" in result.stderr
     assert "private-" not in result.stderr
 
 
