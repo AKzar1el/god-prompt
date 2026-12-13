@@ -672,20 +672,26 @@ def format_discovery_markdown(report: dict[str, Any]) -> str:
             "",
             "**Preview only** - No Docker, model or provider calls; no results written.",
             "",
-            "| Profile | Tasks per condition | Epochs | Planned samples | Per-sample limit | Cumulative sample-time ceiling |",
-            "| --- | ---: | ---: | ---: | ---: | ---: |",
+            "| Profile | Tasks per condition | Epochs | Planned samples | Per-sample time limit | "
+            "Cumulative sample-time ceiling | Messages/sample | Output tokens/sample | Sum of configured output-token limits |",
+            "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
         ]
         for profile in report["profiles"]:
             lines.append(
                 f"| {safe(profile['profile'])} | {profile['tasks_per_condition']} "
                 f"| {profile['epochs']} | {profile['planned_samples']} "
                 f"| {profile['max_time_seconds_per_sample']} s "
-                f"| {duration(profile['cumulative_sample_time_limit_seconds'])} |"
+                f"| {duration(profile['cumulative_sample_time_limit_seconds'])} "
+                f"| {profile['max_messages_per_sample']} "
+                f"| {profile['max_output_tokens_per_sample']:,} "
+                f"| {profile['cumulative_configured_output_tokens']:,} |"
             )
         lines.extend([
             "",
             "Cumulative limits sum per-sample time caps across both conditions and all epochs; "
             "not a wall-clock or cost estimate (parallelism and overhead vary).",
+            "Output-token totals sum configured per-sample limits across both conditions and all epochs; "
+            "they are planning values, not measured provider usage or a dollar-cost estimate.",
         ])
         lines.extend(["", "## Fixture and category coverage", ""])
         for profile in report["profiles"]:
@@ -934,10 +940,14 @@ def main() -> None:
                 "profile_id": plan["profile"],
                 **{key: plan[key] for key in (
                     "tasks_per_condition", "epochs", "planned_samples",
-                    "max_time_seconds_per_sample", "categories", "fixture_bundles_sha256",
+                    "max_time_seconds_per_sample", "max_messages_per_sample",
+                    "max_output_tokens_per_sample", "categories", "fixture_bundles_sha256",
                 )},
                 "cumulative_sample_time_limit_seconds": (
                     plan["planned_samples"] * plan["max_time_seconds_per_sample"]
+                ),
+                "cumulative_configured_output_tokens": (
+                    plan["planned_samples"] * plan["max_output_tokens_per_sample"]
                 ),
             })
         report = {"preview_only": True, "profiles": profiles}

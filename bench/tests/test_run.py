@@ -616,11 +616,15 @@ def test_cli_markdown_discovery_is_copyable_offline_and_does_not_write(
     assert '**Preview only**' in report
     assert 'Fixture SHA256' in report
     if discovery_args == ['--list-profiles']:
-        assert '| Per-sample limit | Cumulative sample-time ceiling |' in report
-        assert '| smoke | 6 | 1 | 12 | 180 s | 36 min |' in report
-        assert '| half | 20 | 3 | 120 | 300 s | 10 h |' in report
-        assert '| full | 40 | 3 | 240 | 300 s | 20 h |' in report
+        assert (
+            '| Per-sample time limit | Cumulative sample-time ceiling | Messages/sample | '
+            'Output tokens/sample | Sum of configured output-token limits |'
+        ) in report
+        assert '| smoke | 6 | 1 | 12 | 180 s | 36 min | 20 | 4,096 | 49,152 |' in report
+        assert '| half | 20 | 3 | 120 | 300 s | 10 h | 30 | 8,192 | 983,040 |' in report
+        assert '| full | 40 | 3 | 240 | 300 s | 20 h | 30 | 8,192 | 1,966,080 |' in report
         assert 'not a wall-clock or cost estimate' in report
+        assert 'not measured provider usage or a dollar-cost estimate' in report
     else:
         assert '## Category coverage' in report
         assert '## Runtime coverage' in report
@@ -662,6 +666,11 @@ def test_cli_lists_validated_profiles_offline_without_model_or_output(monkeypatc
             ]
     assert report['profiles'][1]['profile_id'] == 'half-frozen-2026-08-29'
     assert [p['max_time_seconds_per_sample'] for p in report['profiles']] == [180, 300, 300]
+    assert [p['max_messages_per_sample'] for p in report['profiles']] == [20, 30, 30]
+    assert [p['max_output_tokens_per_sample'] for p in report['profiles']] == [4096, 8192, 8192]
+    assert [p['cumulative_configured_output_tokens'] for p in report['profiles']] == [
+        49152, 983040, 1966080,
+    ]
     assert [p['cumulative_sample_time_limit_seconds'] for p in report['profiles']] == [
         2160, 36000, 72000,
     ]
