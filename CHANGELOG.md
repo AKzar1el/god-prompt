@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Offline cross-run comparison reports resource deltas on matched successful samples per condition, with shared observed/missing measurement counts.
 - Offline experimental triplet reports compare resource counts on mutually passing pairs for all three arm comparisons, with explicit metric coverage and missing usage.
 - Offline profile discovery displays configured message and output-token limits and the summed output-token budget across planned samples, without estimating actual usage or cost.
 

@@ -742,6 +742,7 @@ def compare_results(
     delta = None
     category_delta = None
     resource_delta = None
+    matched_success_resources = None
     pass_transitions = None
     category_pass_transitions = None
     cross_run_pair_transitions = None
@@ -772,6 +773,22 @@ def compare_results(
                 resource_delta[condition][field] = (
                     later - earlier if type(earlier) is int and type(later) is int else None
                 )
+        # Compare resource use on the same successful samples across revisions,
+        # rather than conflating changes in task outcomes with resource changes.
+        after_by_key = {
+            (row.task_id, row.condition, row.epoch): row for row in after_records
+        }
+        matched_success_resources = {
+            condition: _both_pass_resource_totals(
+                (
+                    (row, after_by_key[(row.task_id, row.condition, row.epoch)])
+                    for row in before_records
+                    if row.condition == condition and row.infrastructure_error is None
+                ),
+                reference_label="earlier", candidate_label="later",
+            )
+            for condition in ("baseline", "godprompt")
+        }
         pass_transitions = {
             condition: {"fail_to_pass": 0, "pass_to_fail": 0,
                         "pass_to_pass": 0, "fail_to_fail": 0, "paired_samples": 0}
@@ -819,6 +836,7 @@ def compare_results(
         "condition_pass_rate_delta": delta,
         "category_pass_rate_delta": category_delta,
         "condition_resource_delta": resource_delta,
+        "cross_run_matched_success_resources": matched_success_resources,
         "condition_pass_transitions": pass_transitions,
         "category_pass_transitions": category_pass_transitions,
         "cross_run_condition_pair_transitions": cross_run_pair_transitions,
@@ -1013,6 +1031,24 @@ def render_markdown(report: dict[str, Any]) -> str:
                         _count_change(counts[field]) for field in _RESOURCE_FIELDS
                     ) + " |"
                 )
+            lines += [
+                "", "**Matched successful sample resources:** Earlier and later totals "
+                "use identical scope-aware passing samples within each condition. "
+                "Missing measurements exclude both sides for that metric. "
+                "These selected-sample differences are descriptive, not an efficiency or cost claim.",
+                "", "| Condition | Metric | Both pass | Observed | Missing | Earlier | Later | Delta |",
+                "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+            ]
+            for condition, resources in report["cross_run_matched_success_resources"].items():
+                for field, counts in resources["metrics"].items():
+                    earlier = counts["earlier_total"]
+                    later = counts["later_total"]
+                    lines.append(
+                        f"| {condition} | {field} | {resources['both_pass_task_epochs']} | "
+                        f"{counts['observed_pairs']} | {counts['missing_pairs']} | "
+                        f"{earlier if earlier is not None else 'n/a'} | "
+                        f"{later if later is not None else 'n/a'} | {_count_change(counts['delta'])} |"
+                    )
     else:
         if report.get("reviewed_plan"):
             lines.append(

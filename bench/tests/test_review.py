@@ -947,7 +947,68 @@ def test_offline_comparison_suppresses_resource_deltas_when_unaligned(
     report = compare_results(before, after)
     assert report["metadata_aligned"] is False
     assert report["condition_resource_delta"] is None
+    assert report["cross_run_matched_success_resources"] is None
     assert "Observed resource deltas" not in render_markdown(report)
+    assert "Matched successful sample resources" not in render_markdown(report)
+
+
+def test_offline_comparison_matches_successful_resources_per_condition(
+    comparable_exports: tuple[Path, Path], tmp_path: Path,
+):
+    from godprompt_bench.review import compare_results, render_markdown
+
+    original, _ = comparable_exports
+    manifest = json.loads((original / "manifest.json").read_text(encoding="utf-8"))
+    manifest.update(requested_samples=8, completed_samples=6, infrastructure_failures=2)
+    before_rows = [
+        replace(record("baseline"), input_tokens=10, output_tokens=5),
+        replace(record("baseline"), epoch=2, input_tokens=20, output_tokens=7),
+        replace(record("baseline"), epoch=3, input_tokens=999),
+        replace(record("baseline", infra="unavailable"), epoch=4),
+        replace(record("godprompt"), input_tokens=30),
+        replace(record("godprompt"), epoch=2, scope_violation=True, input_tokens=999),
+        replace(record("godprompt", passed=False), epoch=3),
+        replace(record("godprompt", infra="unavailable"), epoch=4),
+    ]
+    after_rows = [
+        replace(record("baseline"), input_tokens=12, output_tokens=None),
+        replace(record("baseline"), epoch=2, input_tokens=18, output_tokens=9),
+        replace(record("baseline", passed=False), epoch=3, input_tokens=1),
+        replace(record("baseline", infra="unavailable"), epoch=4),
+        replace(record("godprompt"), input_tokens=None),
+        replace(record("godprompt"), epoch=2),
+        replace(record("godprompt"), epoch=3),
+        replace(record("godprompt", infra="unavailable"), epoch=4),
+    ]
+    before, after = tmp_path / "matched-earlier", tmp_path / "matched-later"
+    export_run(before, {**manifest, "run_id": "matched-earlier"}, before_rows, [])
+    export_run(after, {**manifest, "run_id": "matched-later"}, list(reversed(after_rows)), [])
+
+    report = compare_results(before, after)
+    assert report["metadata_aligned"] is True
+    resources = report["cross_run_matched_success_resources"]
+    baseline, godprompt = resources["baseline"], resources["godprompt"]
+    assert baseline["both_pass_task_epochs"] == 2
+    assert baseline["metrics"]["input_tokens"] == {
+        "observed_pairs": 2, "missing_pairs": 0, "earlier_total": 30,
+        "later_total": 30, "delta": 0,
+    }
+    assert baseline["metrics"]["output_tokens"] == {
+        "observed_pairs": 1, "missing_pairs": 1, "earlier_total": 7,
+        "later_total": 9, "delta": 2,
+    }
+    assert godprompt["both_pass_task_epochs"] == 1
+    assert godprompt["metrics"]["input_tokens"] == {
+        "observed_pairs": 0, "missing_pairs": 1, "earlier_total": None,
+        "later_total": None, "delta": None,
+    }
+    rendered = render_markdown(report)
+    assert "Matched successful sample resources" in rendered
+    assert "| baseline | output_tokens | 2 | 1 | 1 | 7 | 9 | +2 |" in rendered
+    assert "| godprompt | input_tokens | 1 | 0 | 1 | n/a | n/a | n/a |" in rendered
+    assert "impl-example" not in rendered
+    assert "impl-example" not in json.dumps(resources)
+    assert report["performance_claim_verified"] is False
 
 
 def test_offline_comparison_suppresses_delta_for_different_fixtures(
