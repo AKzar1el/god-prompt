@@ -16,8 +16,8 @@ from .aggregate import _historical_flag, _summarize
 from .models import SampleRecord
 from .review import (
     _percentage_points, _percent, _read_scores, _task_cluster_interval,
-    _UNCERTAINTY_MIN_TASKS, _UNCERTAINTY_RESAMPLES, _read_bounded,
-    _no_nonfinite, _reject_duplicate_json_keys, _both_pass_resource_totals,
+    _UNCERTAINTY_MIN_TASKS, _UNCERTAINTY_RESAMPLES, _read_expected_identities,
+    _both_pass_resource_totals,
     _RESOURCE_FIELDS,
 )
 
@@ -26,47 +26,6 @@ EXPERIMENTAL_CONDITION = "experimental_mcp_contract"
 _CONDITIONS = ("baseline", "godprompt", EXPERIMENTAL_CONDITION)
 _COMPLETION_STATUSES = {"complete", "blocked", "error", "timeout", "protocol-invalid"}
 _UNCERTAINTY_MAX_TASKS = 500
-_EXPECTED_IDENTITIES_MAX_BYTES = 2_000_000
-_EXPECTED_IDENTITIES_MAX_ENTRIES = 10_000
-
-
-def _read_expected_identities(path: Path) -> set[tuple[str, int]]:
-    """Validate a bounded caller-provided plan, without authenticating it."""
-    try:
-        data = json.loads(
-            _read_bounded(path, _EXPECTED_IDENTITIES_MAX_BYTES).decode("utf-8"),
-            object_pairs_hook=_reject_duplicate_json_keys,
-            parse_constant=_no_nonfinite,
-        )
-    except (OSError, UnicodeError, ValueError) as exc:
-        raise ValueError("invalid or unreadable expected identity manifest") from exc
-    if (
-        type(data) is not dict
-        or set(data) != {"schema_version", "task_epochs"}
-        or type(data["schema_version"]) is not int
-        or data["schema_version"] != 1
-        or type(data["task_epochs"]) is not list
-        or not 1 <= len(data["task_epochs"]) <= _EXPECTED_IDENTITIES_MAX_ENTRIES
-    ):
-        raise ValueError("invalid expected identity manifest schema")
-    identities: set[tuple[str, int]] = set()
-    for entry in data["task_epochs"]:
-        if (
-            type(entry) is not dict
-            or set(entry) != {"task_id", "epoch"}
-            or type(entry["task_id"]) is not str
-            or not entry["task_id"]
-            or type(entry["epoch"]) is not int
-            or entry["epoch"] < 1
-        ):
-            raise ValueError("invalid expected identity manifest entry")
-        identity = (entry["task_id"], entry["epoch"])
-        if identity in identities:
-            raise ValueError("duplicate expected identity")
-        identities.add(identity)
-    return identities
-
-
 def summarize_experimental_triplets(records: Iterable[SampleRecord]) -> dict:
     """Compare complete task/epoch triples without exporting task identities.
 

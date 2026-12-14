@@ -699,6 +699,25 @@ For a concise, copyable Markdown evidence summary, add `--format markdown` to th
 
 For an automated offline coverage check, add `--require-evaluable` to review one saved run. This opt-in gate prints the same JSON or Markdown diagnostics and exits 1 if any requested sample is missing or has an infrastructure failure; otherwise it exits 0. With `--compare`, it checks **both** saved runs and can be combined with `--require-aligned`. Default read-only review remains diagnostic and exits 0 for internally consistent partial results. Passing either gate establishes only local artifact coverage/comparability, not authentic model execution, release readiness or performance superiority.
 
+To check the **exact** planned task/epoch identities of one saved two-condition
+run (rather than only sample counts), generate and preserve the caller plan
+before evaluation, then supply it to the offline reviewer:
+
+```bash
+python -m godprompt_bench.run --profile smoke --expected-identities-plan --expected-identities-output planned-identities.json
+python -m godprompt_bench.review results/<run-id> --require-expected-identities planned-identities.json --format markdown
+```
+
+The same bounded version-1 identity plan works for the experimental report.
+The two-condition reviewer checks that both baseline and GodPrompt rows exist
+for every planned task/epoch, with no unexpected rows, excluded observed pairs
+or mismatched manifest sample count. It reports aggregate missing/unexpected
+sample counts without exposing task IDs. A failed gate exits 1 after the
+normal diagnostics; a malformed plan exits 2. JSON includes
+`expected_identity_coverage`. This checks one saved run, not `--compare`, and
+does not verify who produced the caller plan or scores, model execution,
+provider identity, or a performance claim. No provider calls occur.
+
 For a conservative, opt-in **within-run CI signal** use `python -m godprompt_bench.review results/<run-id> --require-nondegrading-pairs`. This prints the normal diagnostics and exits 1 if requested samples are missing, an infrastructure error occurred, a task/epoch lacks a matched baseline/GodPrompt pair, no pairs are evaluable, multiple distinct actual models were reported, or baseline-only passes outnumber GodPrompt-only passes. An equal number of one-sided wins passes; both-pass/both-fail pairs are neutral. This flag is for **one** saved run, not `--compare`. It is an observed paired-outcome check, not a statistical significance test, an authenticated run, a causal improvement claim or permission to publish benchmarks; mock/non-full runs retain their explicit cautions. No provider calls or result writes occur.
 
 Public export stages all four files in an unpredictable temporary **sibling directory outside the published run folder**, with owner-only temporary-directory permissions on POSIX; it then attempts to roll back on filesystem errors, with `manifest.json` replaced last. New artifacts are redacted before staging. Rollback copies preserve previous files byte-for-byte and may contain data from older exporters or external edits; keep the parent filesystem and any recovery files private. It is **not crash-atomic** across all four files: after an abrupt process or host failure, inspect existing artifacts for consistency before sharing results. Incomplete rollback preserves its recovery files for manual inspection.
