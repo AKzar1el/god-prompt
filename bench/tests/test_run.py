@@ -76,6 +76,31 @@ def test_cli_dry_run_reports_offline_plan_without_executing_or_writing(monkeypat
     assert not output_dir.exists()
 
 
+@pytest.mark.parametrize('task_count,epochs', ((1, 1), (3, 2), (6, 1)))
+def test_preview_reports_counterbalanced_batch_schedule(task_count, epochs):
+    from godprompt_bench.run import format_preview_markdown, preview_benchmark
+
+    smoke = load_profile(ROOT / 'configs' / 'smoke.json')
+    profile = RunProfile(name=smoke.name, task_ids=smoke.task_ids[:task_count],
+                         epochs=epochs, max_messages=smoke.max_messages,
+                         max_time_seconds=smoke.max_time_seconds,
+                         max_output_tokens=smoke.max_output_tokens)
+    plan = preview_benchmark(ROOT, profile)
+    expected = [
+        {'condition': condition, 'task_ids': list(ids), 'planned_samples': len(ids) * epochs}
+        for condition, ids in condition_batches(profile.task_ids)
+    ]
+    assert plan['condition_batches'] == expected
+    assert sum(batch['planned_samples'] for batch in expected) == plan['planned_samples']
+    report = format_preview_markdown(plan)
+    assert '## Planned evaluation batches' in report
+    assert 'not guaranteed sample completion order' in report
+    for i, batch in enumerate(expected, 1):
+        assert f"{i}. {batch['condition']}" in report
+        for task_id in batch['task_ids']:
+            assert task_id in report
+
+
 @pytest.mark.parametrize('model', (
     'mockllm/a model; $(echo not-executed)',
     '--unusual-model-id',

@@ -560,6 +560,10 @@ def preview_benchmark(
         "tasks_per_condition": len(profile.task_ids),
         "epochs": profile.epochs,
         "planned_samples": 2 * len(profile.task_ids) * profile.epochs,
+        "condition_batches": [
+            {"condition": condition, "task_ids": list(ids), "planned_samples": len(ids) * profile.epochs}
+            for condition, ids in condition_batches(profile.task_ids)
+        ],
         "categories": dict(sorted(Counter(categories[task_id] for task_id in profile.task_ids).items())),
         "max_messages_per_sample": profile.max_messages,
         "max_time_seconds_per_sample": profile.max_time_seconds,
@@ -610,6 +614,16 @@ def format_preview_markdown(plan: dict[str, Any]) -> str:
         "",
     ]
     lines.extend(f"- {safe(name)}: {count}" for name, count in plan["categories"].items())
+    lines.extend([
+        "",
+        "## Planned evaluation batches",
+        "",
+        "Counterbalanced runner batch order, not guaranteed sample completion order.",
+        "",
+    ])
+    for index, batch in enumerate(plan["condition_batches"], 1):
+        tasks = ", ".join(safe(task_id) for task_id in batch["task_ids"])
+        lines.append(f"{index}. {safe(batch['condition'])} ({batch['planned_samples']} samples): {tasks}")
     lines.extend([
         "",
         "## Requested controls",
