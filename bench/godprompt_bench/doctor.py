@@ -20,6 +20,7 @@ from importlib.machinery import PathFinder
 EXPECTED_INSPECT_VERSION = "0.3.260"
 MINIMUM_PYTHON = (3, 11)
 _DOCKER_VERSION = re.compile(r"\bDocker version\s+([0-9][0-9A-Za-z._+\-]*)")
+_COMPOSE_VERSION = re.compile(r"v?([0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.+\-]+)?)")
 
 
 def _check_acp_helpers() -> dict:
@@ -96,6 +97,36 @@ def check_local_runtime() -> dict:
         "version": docker_version,
     }
 
+    compose_status = "not_checked"
+    compose_version = None
+    if docker_status == "ok":
+        compose_status = "unverifiable"
+        try:
+            # The Compose version subcommand only inspects the local plugin.
+            process = subprocess.run(
+                [docker_executable, "compose", "version", "--short"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+                shell=False,
+                timeout=3,
+            )
+            if process.returncode == 0:
+                match = _COMPOSE_VERSION.fullmatch(process.stdout.strip())
+                if match is not None:
+                    compose_version = match.group(1)
+                    compose_status = "ok"
+        except subprocess.TimeoutExpired:
+            compose_status = "timeout"
+        except OSError:
+            pass
+    checks["docker_compose"] = {
+        "status": compose_status,
+        "version": compose_version,
+    }
+
     return {
         "schema_version": 1,
         "local_prerequisites_present": all(item["status"] == "ok" for item in checks.values()),
@@ -104,7 +135,7 @@ def check_local_runtime() -> dict:
         "provider_credentials_checked": False,
         "provider_calls_made": False,
         "notes": [
-            "Only local Python, pinned Inspect AI, ACP helper discovery and Docker CLI prerequisites were checked.",
+            "Only local Python, pinned Inspect AI, ACP helper discovery and Docker CLI/Compose prerequisites were checked.",
             "ACP helper discovery does not prove that all dependency versions or imports are compatible.",
             "This does not verify Docker daemon availability, image builds, provider credentials or billable-model access.",
         ],
@@ -118,6 +149,7 @@ def format_text(report: dict) -> str:
     inspect_status = checks.get("inspect_ai", {}).get("status")
     acp_status = checks.get("acp_helpers", {}).get("status")
     docker_status = checks.get("docker_cli", {}).get("status")
+    compose_status = checks.get("docker_compose", {}).get("status")
     install_command = (
         r".\.venv\Scripts\python.exe -m pip install -e '.[test,openai]'"
         if sys.platform == "win32"
@@ -154,6 +186,15 @@ def format_text(report: dict) -> str:
         lines.append("Docker CLI: NOT READY - Install Docker CLI and ensure docker is on PATH.")
     else:
         lines.append("Docker CLI: NOT READY - Run docker --version locally and check the CLI installation.")
+
+    if compose_status == "ok":
+        lines.append("Docker Compose: OK")
+    elif compose_status == "not_checked":
+        lines.append("Docker Compose: NOT CHECKED - Resolve the Docker CLI prerequisite first.")
+    elif compose_status is not None:
+        lines.append(
+            "Docker Compose: NOT READY - Install the Docker Compose plugin and verify docker compose version locally."
+        )
 
     lines.append(
         "Local prerequisites: " + ("PASS" if report["local_prerequisites_present"] else "NOT READY")
