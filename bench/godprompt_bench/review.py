@@ -284,6 +284,10 @@ _PAIR_OUTCOMES = (
     "baseline_fail_godprompt_pass", "baseline_pass_godprompt_fail",
     "both_pass", "both_fail",
 )
+_PAIR_EXCLUSIONS = (
+    "missing_baseline", "missing_godprompt", "category_mismatch",
+    "infrastructure_failure",
+)
 
 
 def _pair_outcome(baseline_passed: bool, godprompt_passed: bool) -> str:
@@ -373,22 +377,33 @@ def _paired_cluster_uncertainty(
     return result
 
 
-def _matched_condition_pairs(
+def _classified_condition_pairs(
     records: list[SampleRecord],
-) -> Iterator[tuple[SampleRecord, SampleRecord] | None]:
-    """Yield one eligible pair or one exclusion per observed task-epoch."""
+) -> Iterator[tuple[tuple[SampleRecord, SampleRecord] | None, str | None]]:
+    """Classify each observed task-epoch exactly once, in exclusion priority order."""
     pairs: dict[tuple[str, int], dict[str, SampleRecord]] = {}
     for record in records:
         pairs.setdefault((record.task_id, record.epoch), {})[record.condition] = record
     for pair in pairs.values():
         baseline, godprompt = pair.get("baseline"), pair.get("godprompt")
-        if (baseline is None or godprompt is None
-                or baseline.category != godprompt.category
-                or baseline.infrastructure_error is not None
-                or godprompt.infrastructure_error is not None):
-            yield None
+        if baseline is None:
+            yield None, "missing_baseline"
+        elif godprompt is None:
+            yield None, "missing_godprompt"
+        elif baseline.category != godprompt.category:
+            yield None, "category_mismatch"
+        elif baseline.infrastructure_error is not None or godprompt.infrastructure_error is not None:
+            yield None, "infrastructure_failure"
         else:
-            yield baseline, godprompt
+            yield (baseline, godprompt), None
+
+
+def _matched_condition_pairs(
+    records: list[SampleRecord],
+) -> Iterator[tuple[SampleRecord, SampleRecord] | None]:
+    """Yield one eligible pair or one exclusion per observed task-epoch."""
+    for pair, _ in _classified_condition_pairs(records):
+        yield pair
 
 
 def _within_run_condition_pairs(
@@ -397,13 +412,15 @@ def _within_run_condition_pairs(
     """Count matched baseline/GodPrompt outcomes, without exposing task IDs."""
     totals = {key: 0 for key in _PAIR_OUTCOMES}
     totals.update(paired_task_epochs=0, unpaired_task_epochs=0)
+    exclusions = dict.fromkeys(_PAIR_EXCLUSIONS, 0)
     by_category = {
         category: {**{key: 0 for key in _PAIR_OUTCOMES}, "paired_task_epochs": 0}
         for category in sorted({record.category for record in records})
     }
-    for pair in _matched_condition_pairs(records):
+    for pair, reason in _classified_condition_pairs(records):
         if pair is None:
             totals["unpaired_task_epochs"] += 1
+            exclusions[reason] += 1
             continue
         baseline, godprompt = pair
         outcome = _pair_outcome(_effective_pass(baseline), _effective_pass(godprompt))
@@ -411,7 +428,7 @@ def _within_run_condition_pairs(
         totals["paired_task_epochs"] += 1
         by_category[baseline.category][outcome] += 1
         by_category[baseline.category]["paired_task_epochs"] += 1
-    return {**totals, "by_category": by_category}
+    return {**totals, "by_category": by_category, "exclusion_reasons": exclusions}
 
 
 def _within_run_both_pass_resources(records: list[SampleRecord]) -> dict[str, Any]:
@@ -1099,6 +1116,12 @@ def render_markdown(report: dict[str, Any]) -> str:
             f"{pairs['baseline_pass_godprompt_fail']} | {pairs['both_pass']} | "
             f"{pairs['both_fail']} | {pairs['paired_task_epochs']} | "
             f"{pairs['unpaired_task_epochs']} |",
+            "", "**Excluded observed task-epochs (one primary reason per pair):**",
+            "Missing condition takes precedence over category mismatch, then infrastructure failure.",
+            "Entirely absent task-epochs cannot be identified from scored rows; see coverage above.",
+            "", "| Missing baseline | Missing GodPrompt | Category mismatch | Infrastructure failure |",
+            "| ---: | ---: | ---: | ---: |",
+            "| " + " | ".join(str(pairs["exclusion_reasons"][reason]) for reason in _PAIR_EXCLUSIONS) + " |",
             "", "| Category | Baseline fail / GodPrompt pass | "
             "Baseline pass / GodPrompt fail | Both pass | Both fail | Matched task-epochs |",
             "| --- | ---: | ---: | ---: | ---: | ---: |",

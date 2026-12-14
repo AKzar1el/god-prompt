@@ -78,6 +78,10 @@ def test_review_verifies_exported_scores_and_preserves_denominators(exported: Pa
         "both_fail": 0,
         "paired_task_epochs": 1,
         "unpaired_task_epochs": 1,
+        "exclusion_reasons": {
+            "missing_baseline": 1, "missing_godprompt": 0,
+            "category_mismatch": 0, "infrastructure_failure": 0,
+        },
         "by_category": {
             "implementation": {
                 "baseline_fail_godprompt_pass": 0,
@@ -211,11 +215,42 @@ def test_review_pairs_conditions_without_leaking_task_ids_or_counting_infra(
     }
     assert pairs["by_category"]["implementation"]["paired_task_epochs"] == 2
     assert pairs["by_category"]["verification"]["paired_task_epochs"] == 2
+    assert pairs["exclusion_reasons"] == {
+        "missing_baseline": 0, "missing_godprompt": 1,
+        "category_mismatch": 1, "infrastructure_failure": 1,
+    }
+    assert sum(pairs["exclusion_reasons"].values()) == pairs["unpaired_task_epochs"]
     markdown = render_markdown(report)
     assert "Within-run matched condition outcomes" in markdown
     assert "1 | 1 | 1 | 1 | 4 | 3" in markdown
+    assert "| 0 | 1 | 1 | 1 |" in markdown
+    assert "Entirely absent task-epochs cannot be identified" in markdown
     assert "private-" not in markdown
     assert "not a performance claim" in markdown.lower()
+
+
+def test_exclusion_reason_priority_and_pair_count_conservation():
+    from godprompt_bench.review import _within_run_condition_pairs
+
+    rows = [
+        replace(record("godprompt", infra="private error"), task_id="missing-base"),
+        replace(record("baseline", infra="private error"), task_id="missing-gp"),
+        replace(record("baseline", infra="private error"), task_id="mismatch"),
+        replace(record("godprompt"), task_id="mismatch", category="verification"),
+        replace(record("baseline", infra="private error"), task_id="infra"),
+        replace(record("godprompt", infra="private error"), task_id="infra"),
+        replace(record("baseline"), task_id="scope"),
+        replace(record("godprompt"), task_id="scope", scope_violation=True),
+    ]
+    report = _within_run_condition_pairs(rows)
+    assert report["exclusion_reasons"] == {
+        "missing_baseline": 1, "missing_godprompt": 1,
+        "category_mismatch": 1, "infrastructure_failure": 1,
+    }
+    assert report["unpaired_task_epochs"] == 4
+    assert report["paired_task_epochs"] == 1
+    assert report["baseline_pass_godprompt_fail"] == 1
+    assert "private error" not in json.dumps(report)
 
 
 def test_review_compares_resources_only_for_mutually_passing_pairs(exported, tmp_path):
