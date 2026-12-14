@@ -9,15 +9,7 @@ GodPrompt is a 1,145-line behavioral workflow prompt designed to push AI coding 
 
 > One skill to replace them all. Drop it in, describe what you want, and apply a consistent engineering workflow with explicit verification gates.
 
-## Agent Harness Review — US$49
-
-GodPrompt offers a bounded Agent Harness Review for developers and small teams whose coding agents lose context, overstep scope, skip verification, or repeat mistakes.
-
-**GodPrompt Agent Harness Review — US$49 one-time.** For one repository, send up to three agent-control artifacts (`AGENTS.md`, `CLAUDE.md`, project rules, or equivalent) plus one short failure example. The review returns five priority risks, one proposed revised instruction block or patch, and a next-task verification checklist, with a target of 24 hours after payment and usable inputs.
-
-To buy the review, use the [US$49 one-time GitHub Sponsors tier](https://github.com/sponsors/AKzar1el/sponsorships?tier_id=657478&metadata_campaign=godprompt_rs1&metadata_offer=agent_harness_review&metadata_source=core). GitHub sign-in is required. After sponsoring, email `info@tomiseregi.si` with subject `[GP-RS1] Agent Harness Review` and include the GitHub username used for the sponsorship plus the review inputs. Delivery begins after the US$49 sponsorship is independently verified for this review. The free MIT GodPrompt remains unchanged and free. [See a transparent sample deliverable](AGENT_HARNESS_REVIEW_SAMPLE.md) before deciding; it is illustrative, not a client result or benchmark. [Full frozen experiment terms](MONETIZATION_EXPERIMENT.md).
-
-**Before sending review inputs:** Redact passwords, API keys, recovery codes, regulated personal data, and unrelated private repository content. Share a public repository URL or only sanitized instruction excerpts and a short sanitized failure example; do not email credentials or customer records. If sanitized material is insufficient to explain the issue, ask whether the review is feasible before sharing anything further.
+**Before sharing agent artifacts:** Redact passwords, API keys, access tokens, recovery codes, personal data and unrelated private repository content. Share only the minimum sanitized excerpts needed for an issue or support request. Do not send .env files, private repositories or unredacted logs.
 
 ## What Is This?
 

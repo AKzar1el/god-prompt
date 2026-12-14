@@ -109,13 +109,13 @@ def test_chatgpt_remote_mcp_setup_uses_discovered_tools_not_stale_fixed_count():
     assert "version-pinned local MCP package" in section
 
 
-def test_paid_review_intake_warns_buyers_to_sanitize_artifacts_before_emailing():
+def test_readme_avoids_monetary_solicitations_and_preserves_artifact_privacy():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    offer = readme.split("## Agent Harness Review", 1)[1].split("## What Is This?", 1)[0]
-
-    assert "[GP-RS1]" in offer
-    normalized = offer.lower()
-    for phrase in ("redact", "API keys", "personal data", "private repository content"):
+    assert "## Agent Harness Review" not in readme
+    assert not re.search(r"github\.com/sponsors/|buymeacoffee\.com|ko-fi\.com|\[GP-RS1\]|US\$49", readme, re.I)
+    warning = next((line for line in readme.splitlines() if line.startswith("**Before sharing agent artifacts:**")), "")
+    normalized = warning.lower()
+    for phrase in ("redact", "API keys", "personal data", "private repository content", ".env"):
         assert phrase.lower() in normalized
 
 
