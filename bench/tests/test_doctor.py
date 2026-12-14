@@ -41,6 +41,8 @@ def test_doctor_reports_local_prerequisites_without_model_or_daemon_calls(monkey
 
     def run(args, **kwargs):
         calls.append((args, kwargs))
+        if args == ["docker", "compose", "version", "--short"]:
+            return SimpleNamespace(returncode=0, stdout="2.39.1-desktop.1\n")
         return SimpleNamespace(returncode=0, stdout="Docker version 27.4.1, build abcdef")
 
     monkeypatch.setattr(doctor.subprocess, "run", run)
@@ -50,13 +52,47 @@ def test_doctor_reports_local_prerequisites_without_model_or_daemon_calls(monkey
     assert report["checks"]["inspect_ai"]["version"] == "0.3.260"
     assert report["checks"]["acp_helpers"] == {"status": "ok", "version": "0.12.1"}
     assert report["checks"]["docker_cli"]["version"] == "27.4.1"
+    assert report["checks"]["docker_compose"] == {"status": "ok", "version": "2.39.1-desktop.1"}
     assert report["docker_daemon_checked"] is False
     assert report["provider_credentials_checked"] is False
     assert report["provider_calls_made"] is False
-    assert len(calls) == 1
+    assert len(calls) == 2
     assert calls[0][0] == ["docker", "--version"]
     assert calls[0][1]["timeout"] <= 5
     assert calls[0][1].get("shell") is not True
+    assert calls[1][0] == ["docker", "compose", "version", "--short"]
+    assert calls[1][1]["timeout"] <= 5
+    assert calls[1][1].get("shell") is not True
+
+
+@pytest.mark.parametrize("failure,expected_status", [
+    (SimpleNamespace(returncode=1, stdout="secret=abc"), "unverifiable"),
+    (SimpleNamespace(returncode=0, stdout="2.39.1\nsecret=abc"), "unverifiable"),
+    (SimpleNamespace(returncode=0, stdout="2.39.1\ufffd"), "unverifiable"),
+    (subprocess.TimeoutExpired(cmd=["docker", "compose", "version"], timeout=3), "timeout"),
+    (OSError("secret=abc"), "unverifiable"),
+])
+def test_doctor_rejects_unavailable_compose_without_echoing_errors(monkeypatch, failure, expected_status):
+    from godprompt_bench import doctor
+
+    _mock_prerequisites(monkeypatch, doctor)
+
+    def run(args, **kwargs):
+        if args == ["docker", "--version"]:
+            return SimpleNamespace(returncode=0, stdout="Docker version 27.4.1, build abcdef")
+        assert args == ["docker", "compose", "version", "--short"]
+        if isinstance(failure, BaseException):
+            raise failure
+        return failure
+
+    monkeypatch.setattr(doctor.subprocess, "run", run)
+    report = doctor.check_local_runtime()
+    assert report["checks"]["docker_cli"]["status"] == "ok"
+    assert report["checks"]["docker_compose"] == {"status": expected_status, "version": None}
+    assert report["local_prerequisites_present"] is False
+    assert "docker compose version" in doctor.format_text(report)
+    assert "secret=abc" not in json.dumps(report)
+    assert "secret=abc" not in doctor.format_text(report)
 
 
 @pytest.mark.parametrize("acp_version,expected", [
@@ -106,6 +142,7 @@ def test_doctor_fails_closed_when_inspect_is_missing_and_docker_unavailable(monk
     assert report["local_prerequisites_present"] is False
     assert report["checks"]["inspect_ai"]["status"] == "missing"
     assert report["checks"]["docker_cli"]["status"] == "missing"
+    assert report["checks"]["docker_compose"]["status"] == "not_checked"
 
 
 def test_doctor_rejects_wrong_inspect_version_without_claiming_readiness(monkeypatch):
@@ -170,6 +207,8 @@ def test_doctor_handles_non_utf8_cli_output(monkeypatch, capsys, stream, expecte
     )
 
     def run(args, **kwargs):
+        if args == ["docker", "compose", "version", "--short"]:
+            return SimpleNamespace(returncode=0, stdout="2.39.1")
         assert args == ["docker", "--version"]
         return real_run([sys.executable, "-c", script], **kwargs)
 
