@@ -495,6 +495,8 @@ python -m godprompt_bench.run --profile smoke --dry-run
 
 `--dry-run` does not require a model; its JSON `model` field is `null` until you optionally supply `--model` to preview a particular selection. It prints planned sample counts, categories, per-sample limits, requested controls and the selected fixture-bundle fingerprint. It makes **no model calls**, starts no Docker sandbox and creates no result directory. It does not prove provider credentials, Docker readiness or model compatibility, and deliberately gives no dollar-cost estimate: actual token usage and provider pricing are not known from the profile limits alone. A live evaluation still requires an explicit `--model` and may incur provider charges.
 
+The JSON `condition_batches` array and Markdown evaluation-batch section expose the reference runner's counterbalanced batch order, ordered public task IDs and planned samples per batch (including epochs). This schedule is bound by the reviewed plan fingerprint and does not guarantee sample completion order within a batch. Experimental previews still show only the two reference conditions' schedule; the third arm remains disabled for live execution.
+
 When a model is supplied, the JSON preview also returns `reviewed_live_argv`: an
 argument **array**, not a shell command, containing the same profile, model and
 generation controls plus `--require-plan-sha256` set to the reviewed digest.
