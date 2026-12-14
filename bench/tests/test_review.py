@@ -586,6 +586,99 @@ def test_offline_review_cli_prints_json_without_writing_or_running_model(
     assert {p.name: p.read_bytes() for p in exported.iterdir()} == before
 
 
+@pytest.mark.parametrize(
+    ("scenario", "missing", "unexpected", "excluded", "count_matches"),
+    [
+        ("complete", 0, 0, 0, True),
+        ("missing_pair", 2, 0, 0, True),
+        ("replacement_pair", 2, 2, 0, True),
+        ("missing_arm", 1, 0, 1, True),
+        ("infrastructure", 0, 0, 1, True),
+        ("category_mismatch", 0, 0, 1, True),
+        ("manifest_count", 0, 0, 0, False),
+    ],
+)
+def test_offline_review_requires_exact_planned_identities(
+    exported, tmp_path, monkeypatch, capsys, scenario, missing, unexpected,
+    excluded, count_matches,
+):
+    from godprompt_bench import review
+
+    planned_task = "private-planned-task"
+    rows = [replace(record(condition), task_id=planned_task, epoch=epoch)
+            for epoch in (1, 2) for condition in ("baseline", "godprompt")]
+    if scenario == "missing_pair":
+        rows = rows[:2]
+    elif scenario == "replacement_pair":
+        rows[2:] = [replace(row, task_id="private-replacement-task") for row in rows[2:]]
+    elif scenario == "missing_arm":
+        rows.pop()
+    elif scenario == "infrastructure":
+        rows[-1] = replace(record("godprompt", passed=False, infra="sandbox unavailable"),
+                           task_id=planned_task, epoch=2)
+    elif scenario == "category_mismatch":
+        rows[-1] = replace(rows[-1], category="debugging")
+    failures = sum(row.infrastructure_error is not None for row in rows)
+    manifest = json.loads((exported / "manifest.json").read_text(encoding="utf-8"))
+    manifest.update(run_id=scenario, requested_samples=4 if count_matches else 5,
+                    completed_samples=len(rows) - failures, infrastructure_failures=failures)
+    folder = tmp_path / scenario
+    export_run(folder, manifest, rows, [])
+    plan = tmp_path / "expected.json"
+    plan.write_text(json.dumps({"schema_version": 1, "task_epochs": [
+        {"task_id": planned_task, "epoch": epoch} for epoch in (1, 2)
+    ]}), encoding="utf-8")
+    snapshot = {p.name: p.read_bytes() for p in folder.iterdir()}
+    monkeypatch.setattr(sys, "argv", ["godprompt_bench.review", str(folder),
+                                    "--require-expected-identities", str(plan)])
+    if scenario == "complete":
+        review.main()
+    else:
+        with pytest.raises(SystemExit) as exc:
+            review.main()
+        assert exc.value.code == 1
+    output = capsys.readouterr().out
+    assert "private-planned-task" not in output
+    assert "private-replacement-task" not in output
+    assert json.loads(output)["expected_identity_coverage"] == {
+        "expected_task_epochs": 2, "expected_samples": 4,
+        "missing_samples": missing, "unexpected_samples": unexpected,
+        "excluded_observed_task_epochs": excluded, "manifest_count_matches": count_matches,
+        "passed": scenario == "complete", "provenance_verified": False,
+    }
+    assert {p.name: p.read_bytes() for p in folder.iterdir()} == snapshot
+
+
+def test_offline_review_expected_identity_markdown_and_invalid_plan(exported, tmp_path, monkeypatch, capsys):
+    from godprompt_bench import review
+
+    plan = tmp_path / "expected.json"
+    plan.write_text(json.dumps({"schema_version": 1, "task_epochs": [
+        {"task_id": "impl-example", "epoch": 1},
+        {"task_id": "impl-example", "epoch": 2},
+    ]}), encoding="utf-8")
+    argv = ["godprompt_bench.review", str(exported), "--require-expected-identities", str(plan),
+            "--format", "markdown"]
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises(SystemExit) as exc:
+        review.main()
+    assert exc.value.code == 1
+    output = capsys.readouterr().out
+    assert "Expected identity coverage:** FAIL (4 planned samples; 1 missing; 0 unexpected;" in output
+    assert "provenance not verified" in output
+    assert "impl-example" not in output
+    plan.write_text('{"schema_version": 1, "task_epochs": [{"task_id": "x", "epoch": true}]}', encoding="utf-8")
+    with pytest.raises(SystemExit) as exc:
+        review.main()
+    assert exc.value.code == 2
+    assert "invalid expected identity manifest entry" in capsys.readouterr().err
+    monkeypatch.setattr(sys, "argv", argv + ["--compare", str(exported)])
+    with pytest.raises(SystemExit) as exc:
+        review.main()
+    assert exc.value.code == 2
+    assert "reviews one run" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("scenario", ["infrastructure", "missing"])
 @pytest.mark.parametrize("output_format", ["json", "markdown"])
 def test_offline_review_cli_require_evaluable_fails_with_diagnostics(

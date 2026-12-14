@@ -32,6 +32,8 @@ from .models import SampleRecord
 
 _JSON_MAX_BYTES = 2_000_000
 _CSV_MAX_BYTES = 20_000_000
+_EXPECTED_IDENTITIES_MAX_BYTES = 2_000_000
+_EXPECTED_IDENTITIES_MAX_ENTRIES = 10_000
 _PUBLIC_ARTIFACTS = (
     ("manifest.json", _JSON_MAX_BYTES),
     ("summary.json", _JSON_MAX_BYTES),
@@ -105,6 +107,66 @@ def _read_bounded(path: Path, maximum: int) -> bytes:
     if len(data) > maximum:
         raise ValueError(f"artifact too large: {path.name}")
     return data
+
+
+def _read_expected_identities(path: Path) -> set[tuple[str, int]]:
+    """Validate a bounded caller-provided plan, without authenticating it."""
+    try:
+        data = json.loads(
+            _read_bounded(path, _EXPECTED_IDENTITIES_MAX_BYTES).decode("utf-8"),
+            object_pairs_hook=_reject_duplicate_json_keys,
+            parse_constant=_no_nonfinite,
+        )
+    except (OSError, UnicodeError, ValueError) as exc:
+        raise ValueError("invalid or unreadable expected identity manifest") from exc
+    if (
+        type(data) is not dict
+        or set(data) != {"schema_version", "task_epochs"}
+        or type(data["schema_version"]) is not int
+        or data["schema_version"] != 1
+        or type(data["task_epochs"]) is not list
+        or not 1 <= len(data["task_epochs"]) <= _EXPECTED_IDENTITIES_MAX_ENTRIES
+    ):
+        raise ValueError("invalid expected identity manifest schema")
+    identities: set[tuple[str, int]] = set()
+    for entry in data["task_epochs"]:
+        if (
+            type(entry) is not dict
+            or set(entry) != {"task_id", "epoch"}
+            or type(entry["task_id"]) is not str
+            or not entry["task_id"]
+            or type(entry["epoch"]) is not int
+            or entry["epoch"] < 1
+        ):
+            raise ValueError("invalid expected identity manifest entry")
+        identity = (entry["task_id"], entry["epoch"])
+        if identity in identities:
+            raise ValueError("duplicate expected identity")
+        identities.add(identity)
+    return identities
+
+
+def _expected_identity_coverage(
+    expected: set[tuple[str, int]], records: list[SampleRecord], report: dict[str, Any],
+) -> dict[str, Any]:
+    """Compare each planned condition/epoch with validated rows, not just totals."""
+    planned = {(task, epoch, condition) for task, epoch in expected
+               for condition in ("baseline", "godprompt")}
+    observed = {(row.task_id, row.epoch, row.condition) for row in records}
+    missing = len(planned - observed)
+    unexpected = len(observed - planned)
+    excluded = report["within_run_condition_pairs"]["unpaired_task_epochs"]
+    count_matches = report["coverage"]["requested_samples"] == len(planned)
+    return {
+        "expected_task_epochs": len(expected),
+        "expected_samples": len(planned),
+        "missing_samples": missing,
+        "unexpected_samples": unexpected,
+        "excluded_observed_task_epochs": excluded,
+        "manifest_count_matches": count_matches,
+        "passed": missing == unexpected == excluded == 0 and count_matches,
+        "provenance_verified": False,
+    }
 
 
 def _bounded_sha256(path: Path, maximum: int) -> str:
@@ -1073,6 +1135,16 @@ def render_markdown(report: dict[str, Any]) -> str:
                 + report["reviewed_plan"]["plan_sha256"]
                 + " (matches local manifest field/schema; not an attestation)"
             )
+        if "expected_identity_coverage" in report:
+            gate = report["expected_identity_coverage"]
+            lines.append(
+                "**Expected identity coverage:** " + ("PASS" if gate["passed"] else "FAIL")
+                + f" ({gate['expected_samples']} planned samples; {gate['missing_samples']} missing; "
+                f"{gate['unexpected_samples']} unexpected; {gate['excluded_observed_task_epochs']} excluded "
+                "observed task-epochs; manifest count "
+                + ("matches" if gate["manifest_count_matches"] else "differs")
+                + "). Caller plan only; provenance not verified."
+            )
         lines += [
             f"**Run:** {_markdown_text(report['run_id'])}",
             f"**Profile:** {_markdown_text(report['profile'])}",
@@ -1249,6 +1321,8 @@ def main() -> None:
                         help="With --compare, exit 1 on unaligned results after printing diagnostics")
     parser.add_argument("--require-evaluable", action="store_true",
                         help="Exit 1 unless all requested samples in each reviewed run were model-evaluable")
+    parser.add_argument("--require-expected-identities", type=Path, metavar="PLAN_JSON",
+                        help="For one run, require complete model-evaluable pairs for exactly the caller's planned task-epochs")
     parser.add_argument("--require-plan-sha256", action="append", metavar="[SIDE:]SHA256",
                         help="Pin a reviewed plan; with --compare require before: and after: digests")
     parser.add_argument("--require-public-artifact-sha256", action="append",
@@ -1266,6 +1340,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.require_aligned and args.compare is None:
         parser.error("--require-aligned requires --compare")
+    if args.require_expected_identities is not None and args.compare is not None:
+        parser.error("--require-expected-identities reviews one run; omit --compare")
     plan_pins = {}
     if args.require_plan_sha256:
         comparing = args.compare is not None
@@ -1352,12 +1428,18 @@ def main() -> None:
                 args.compare, stack,
                 expected_sha256=zip_digests_before["after"] if zip_digests_before is not None else None,
             ) if args.compare else None
-            report = (compare_results(
-                first, second, before_plan_sha256=plan_pins.get("before"),
-                after_plan_sha256=plan_pins.get("after"),
-            ) if second is not None else review_result(
-                first, required_plan_sha256=plan_pins.get("single"),
-            ))
+            if second is not None:
+                report = compare_results(
+                    first, second, before_plan_sha256=plan_pins.get("before"),
+                    after_plan_sha256=plan_pins.get("after"),
+                )
+            else:
+                report, _, records = _review_snapshot(
+                    first, required_plan_sha256=plan_pins.get("single"),
+                )
+                if args.require_expected_identities is not None:
+                    expected = _read_expected_identities(args.require_expected_identities)
+                    report["expected_identity_coverage"] = _expected_identity_coverage(expected, records, report)
             if zip_digests_before is not None and any(
                 _public_zip_sha256(source) != zip_digests_before[side]
                 for side, source in zip_sources.items()
@@ -1389,6 +1471,8 @@ def main() -> None:
             names = ", ".join(mismatches) if args.compare else "single ZIP"
             parser.exit(1, "public ZIP SHA256 mismatch for: " + names + "\n")
     if args.require_aligned and not report["metadata_aligned"]:
+        raise SystemExit(1)
+    if args.require_expected_identities is not None and not report["expected_identity_coverage"]["passed"]:
         raise SystemExit(1)
     if args.require_evaluable:
         reviewed = (report["before"], report["after"]) if args.compare else (report,)

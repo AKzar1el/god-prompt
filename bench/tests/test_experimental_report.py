@@ -762,7 +762,7 @@ def test_expected_identity_manifest_enforces_actual_byte_limit(
     manifest = tmp_path / "identities.json"
     manifest.write_bytes(payload + b" " * extra_bytes)
     monkeypatch.setattr(
-        "godprompt_bench.experimental_report._EXPECTED_IDENTITIES_MAX_BYTES", len(payload),
+        "godprompt_bench.review._EXPECTED_IDENTITIES_MAX_BYTES", len(payload),
     )
     if stale_size:
         original_stat = Path.stat
