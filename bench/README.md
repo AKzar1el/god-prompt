@@ -679,6 +679,20 @@ ZIP SHA256 and the three individual artifact hashes. Share expected hashes
 through a separately trusted channel if the recipient needs tamper detection;
 hashes generated alongside an untrusted ZIP do not authenticate its origin.
 
+To package the exact public bytes you previously reviewed, retain the three
+`public_artifact_sha256` values from that review and pin them when packing:
+
+```bash
+python -m godprompt_bench.pack results/<run-id> public-evidence.zip --require-public-artifact-sha256 manifest.json=MANIFEST_SHA256 --require-public-artifact-sha256 summary.json=SUMMARY_SHA256 --require-public-artifact-sha256 scores.csv=SCORES_SHA256
+```
+
+Replace the uppercase placeholders with the original 64-character lowercase
+digests. All three are required; mismatches exit 1 and malformed or incomplete
+pins exit 2 without creating the ZIP. A successful pinned receipt includes
+`public_artifact_pins_matched: true`. This binds the ZIP contents to the earlier
+review, not to an independently authenticated model run. Partial but internally
+consistent evidence remains packable for diagnostic use.
+
 For a simpler whole-archive integrity check, a recipient who obtained the
 packer's ZIP SHA256 through a **separately trusted channel** can use:
 
