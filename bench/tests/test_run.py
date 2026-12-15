@@ -898,6 +898,63 @@ def test_cli_expected_identity_output_requires_plan_action(monkeypatch, capsys, 
     assert not output.exists()
 
 
+@pytest.mark.parametrize('format_name', ('json', 'markdown'))
+def test_cli_dry_run_output_saves_exact_utf8_preview(monkeypatch, capsys, tmp_path, format_name):
+    import godprompt_bench.run as run_module
+
+    output = tmp_path / 'reviewed-plan'
+    results = tmp_path / 'live-results'
+    argv = ['godprompt_bench.run', '--dry-run', '--format', format_name,
+            '--model', 'mockllm/test', '--output', str(results)]
+    monkeypatch.setattr(run_module, 'execute_benchmark',
+                        lambda *args, **kwargs: pytest.fail('preview must not evaluate'))
+    monkeypatch.setattr(sys, 'argv', argv)
+    run_module.main()
+    expected = capsys.readouterr().out
+    monkeypatch.setattr(sys, 'argv', [*argv, '--dry-run-output', str(output)])
+    run_module.main()
+    assert capsys.readouterr().out == ''
+    assert output.read_bytes() == expected.encode('utf-8')
+    assert not results.exists()
+
+
+@pytest.mark.parametrize('existing', (False, True))
+def test_cli_dry_run_output_fails_without_overwriting(monkeypatch, capsys, tmp_path, existing):
+    import godprompt_bench.run as run_module
+
+    output = tmp_path / 'plan.json' if existing else tmp_path / 'absent' / 'plan.json'
+    if existing:
+        output.write_bytes(b'preserve reviewed plan')
+    monkeypatch.setattr(sys, 'argv', ['godprompt_bench.run', '--dry-run',
+                                     '--dry-run-output', str(output)])
+    with pytest.raises(SystemExit) as exc:
+        run_module.main()
+    assert exc.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ''
+    assert str(tmp_path) not in captured.err
+    if existing:
+        assert output.read_bytes() == b'preserve reviewed plan'
+    else:
+        assert not output.parent.exists()
+
+
+@pytest.mark.parametrize('action', ([], ['--list-profiles'], ['--expected-identities-plan']))
+def test_cli_dry_run_output_requires_preview(monkeypatch, capsys, tmp_path, action):
+    import godprompt_bench.run as run_module
+
+    output = tmp_path / 'plan.json'
+    monkeypatch.setattr(sys, 'argv', ['godprompt_bench.run', *action,
+                                     '--dry-run-output', str(output)])
+    monkeypatch.setattr(run_module, 'execute_benchmark',
+                        lambda *args, **kwargs: pytest.fail('must not evaluate'))
+    with pytest.raises(SystemExit) as exc:
+        run_module.main()
+    assert exc.value.code == 2
+    assert '--dry-run-output requires --dry-run' in capsys.readouterr().err
+    assert not output.exists()
+
+
 def test_offline_preview_rejects_unknown_profile_task():
     from godprompt_bench.run import preview_benchmark
 

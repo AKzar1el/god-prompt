@@ -514,6 +514,20 @@ The CLI rejects blank `--model` values and non-finite `--temperature` values bef
 
 For a copyable, human-readable preflight plan, run `python -m godprompt_bench.run --profile smoke --dry-run --format markdown`. This shows the validated profile, sample/limit budget, categories, optional model and controls, and fixture fingerprint without saving files. With a model selected, it also includes the exact reviewed live-run arguments as a JSON array, not an executable shell command; pass elements separately only after authorizing a potentially billable run. Without a model (or for the disabled experimental arm), no live-run argument array is offered. `--format markdown` also renders `--list-profiles` and `--list-tasks` as copyable offline tables with fixture fingerprints; JSON remains the default for scripts. Markdown is only available for these offline actions, not live evaluations, and neither validates Docker/provider readiness nor estimates spend or proves performance.
 
+To retain the exact offline preview for review or handoff without relying on shell
+redirection, add `--dry-run-output FILE`. For example:
+
+```bash
+python -m godprompt_bench.run --profile smoke --dry-run --dry-run-output reviewed-plan.json
+python -m godprompt_bench.run --profile smoke --dry-run --format markdown --dry-run-output reviewed-plan.md
+```
+
+The selected format is saved as UTF-8 with no stdout output. The destination must
+be a new file in an existing writable directory; previous reviews are never
+overwritten. This is separate from `--output`, which specifies a live run's results
+directory. Saving a preview does not authorize or start a model run, and the
+preview can contain caller-supplied model names or paths; inspect it before sharing.
+
 For an **opt-in reviewed-plan check** before a potentially billable two-condition run,
 preview with the *same* model, profile, seed and generation controls you intend to
 use live:
