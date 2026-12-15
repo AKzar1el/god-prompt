@@ -640,6 +640,26 @@ To inspect an **existing** public result directory without re-running a potentia
 python -m godprompt_bench.review results/<run-id>
 ```
 
+### Try the review workflow without a model run
+
+From `bench/`, use the checked-in [synthetic example](examples/synthetic-review/)
+to inspect a saved report and exercise the public-only ZIP handoff without
+provider credentials, Docker, or paid compute:
+
+```bash
+python -m godprompt_bench.review examples/synthetic-review --format markdown
+python -m godprompt_bench.pack examples/synthetic-review synthetic-example.zip
+python -m godprompt_bench.review synthetic-example.zip --format markdown
+```
+
+Choose a new ZIP filename if it already exists. The example contains eight
+hand-authored rows covering all four paired pass/fail outcomes, with equal
+illustrative pass rates and unknown token and latency measurements. No model
+was executed; the manifest, profile, and mock-model review caution explicitly
+identify it as synthetic. It is an onboarding fixture, not benchmark results
+or evidence of GodPrompt performance. The ZIP is optional and may be deleted
+after practice; the checked-in example is not modified.
+
 For a portable buyer/reviewer handoff, the input may instead be one
 public-only `.zip` containing **exactly** `manifest.json`, `summary.json`
 and `scores.csv` at the ZIP root (no nested folders, private trajectories or
