@@ -2303,6 +2303,65 @@ def test_public_evidence_packer_cli_reports_hashes(exported: Path, tmp_path: Pat
     ).hexdigest()
 
 
+def test_public_evidence_packer_cli_pins_previously_reviewed_bytes(
+    exported: Path, tmp_path: Path, monkeypatch, capsys,
+):
+    from godprompt_bench import pack
+    from godprompt_bench.review import review_result
+
+    expected = review_result(exported)["public_artifact_sha256"]
+    output = tmp_path / "pinned.zip"
+    argv = ["godprompt_bench.pack", str(exported), str(output)]
+    for name, digest in expected.items():
+        argv.extend(["--require-public-artifact-sha256", f"{name}={digest}"])
+    monkeypatch.setattr(sys, "argv", argv)
+    pack.main()
+    receipt = json.loads(capsys.readouterr().out)
+    assert receipt["public_artifact_pins_matched"] is True
+    assert receipt["public_artifact_sha256"] == expected
+    assert receipt["performance_claim_verified"] is False
+    with ZipFile(output) as archive:
+        assert {name: hashlib.sha256(archive.read(name)).hexdigest()
+                for name in archive.namelist()} == expected
+
+
+@pytest.mark.parametrize("invalid", ["changed", "partial", "duplicate", "malformed", "unknown"])
+def test_public_evidence_packer_cli_pin_failure_never_creates_zip(
+    exported: Path, tmp_path: Path, monkeypatch, capsys, invalid,
+):
+    from godprompt_bench import pack
+    from godprompt_bench.review import review_result
+
+    expected = review_result(exported)["public_artifact_sha256"]
+    pins = [f"{name}={digest}" for name, digest in expected.items()]
+    if invalid == "changed":
+        manifest = exported / "manifest.json"
+        manifest.write_bytes(manifest.read_bytes() + b" ")
+        assert review_result(exported)["artifact_consistency"] == "verified"
+    elif invalid == "partial":
+        pins.pop()
+    elif invalid == "duplicate":
+        pins.append(pins[0])
+    elif invalid == "malformed":
+        pins[0] = "manifest.json=not-a-digest"
+    elif invalid == "unknown":
+        pins[0] = "trajectories.jsonl=" + "a" * 64
+    output = tmp_path / "pinned.zip"
+    argv = ["godprompt_bench.pack", str(exported), str(output)]
+    for pin in pins:
+        argv.extend(["--require-public-artifact-sha256", pin])
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises(SystemExit) as exc:
+        pack.main()
+    assert exc.value.code == (1 if invalid == "changed" else 2)
+    captured = capsys.readouterr()
+    assert not captured.out
+    if invalid == "changed":
+        assert "SHA256 mismatch for: manifest.json" in captured.err
+    assert not output.exists()
+    assert not list(tmp_path.glob("godprompt_public_pack_*"))
+
+
 def test_public_evidence_packer_hashes_staged_zip_without_reading_it_whole(
     exported: Path, tmp_path: Path, monkeypatch,
 ):

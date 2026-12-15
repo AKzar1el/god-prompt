@@ -73,6 +73,33 @@ _UNCERTAINTY_DISQUALIFIERS = {
 }
 
 
+def _parse_public_artifact_pins(
+    pins: list[str], *, comparing: bool = False,
+) -> dict[str, dict[str, str]]:
+    """Require one exact digest for each public artifact on every requested side."""
+    sides = ("before", "after") if comparing else ("single",)
+    expected: dict[str, dict[str, str]] = {side: {} for side in sides}
+    names = {name for name, _ in _PUBLIC_ARTIFACTS}
+    for pin in pins:
+        label, separator, digest = pin.partition("=")
+        if comparing:
+            side, colon, name = label.partition(":")
+            if colon != ":" or side not in sides:
+                raise ValueError("--require-public-artifact-sha256 with --compare requires before:NAME=SHA256 or after:NAME=SHA256")
+        else:
+            side, name = "single", label
+        if (separator != "=" or name not in names
+                or re.fullmatch(r"[0-9a-f]{64}", digest) is None):
+            raise ValueError("--require-public-artifact-sha256 requires [SIDE:]NAME=64-lowercase-hex for a public file")
+        if name in expected[side]:
+            raise ValueError("--require-public-artifact-sha256 repeats a public file")
+        expected[side][name] = digest
+    if any(set(expected[side]) != names for side in sides):
+        raise ValueError("--require-public-artifact-sha256 requires all three public files"
+                         + (" for each of before and after with --compare" if comparing else ""))
+    return expected
+
+
 def _no_nonfinite(value: str) -> Any:
     raise ValueError(f"invalid non-finite JSON constant: {value}")
 
@@ -1362,27 +1389,12 @@ def main() -> None:
             parser.error("--require-plan-sha256 requires both before and after plan pins with --compare")
     expected_artifact_sha256 = None
     if args.require_public_artifact_sha256:
-        comparing = args.compare is not None
-        sides = ("before", "after") if comparing else ("single",)
-        expected_artifact_sha256 = {side: {} for side in sides}
-        names = {name for name, _ in _PUBLIC_ARTIFACTS}
-        for pin in args.require_public_artifact_sha256:
-            label, separator, digest = pin.partition("=")
-            if comparing:
-                side, colon, name = label.partition(":")
-                if colon != ":" or side not in sides:
-                    parser.error("--require-public-artifact-sha256 with --compare requires before:NAME=SHA256 or after:NAME=SHA256")
-            else:
-                side, name = "single", label
-            if (separator != "=" or name not in names
-                    or re.fullmatch(r"[0-9a-f]{64}", digest) is None):
-                parser.error("--require-public-artifact-sha256 requires [SIDE:]NAME=64-lowercase-hex for a public file")
-            if name in expected_artifact_sha256[side]:
-                parser.error("--require-public-artifact-sha256 repeats a public file")
-            expected_artifact_sha256[side][name] = digest
-        if any(set(expected_artifact_sha256[side]) != names for side in sides):
-            parser.error("--require-public-artifact-sha256 requires all three public files"
-                         + (" for each of before and after with --compare" if comparing else ""))
+        try:
+            expected_artifact_sha256 = _parse_public_artifact_pins(
+                args.require_public_artifact_sha256, comparing=args.compare is not None,
+            )
+        except ValueError as exc:
+            parser.error(str(exc))
     expected_zip_sha256 = None
     if args.require_public_zip_sha256:
         comparing = args.compare is not None

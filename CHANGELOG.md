@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Offline public benchmark ZIP packing can require all three previously reviewed artifact SHA256 digests, rejecting changed evidence before publishing an archive.
 - Offline benchmark plans expose the reference runner's counterbalanced condition batches, task IDs and planned sample counts before model execution.
 - Benchmark doctor checks the local Docker Compose plugin and explains missing prerequisites before sandbox setup, without contacting the Docker daemon.
 - Offline cross-run comparison reports resource deltas on matched successful samples per condition, with shared observed/missing measurement counts.

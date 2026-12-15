@@ -14,7 +14,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-from .review import _PUBLIC_ARTIFACTS, _read_bounded, review_result
+from .review import _PUBLIC_ARTIFACTS, _parse_public_artifact_pins, _read_bounded, review_result
+
+
+class _ArtifactPinMismatch(ValueError):
+    pass
 
 
 def _check_destination(destination: Path) -> None:
@@ -37,12 +41,23 @@ def _check_destination(destination: Path) -> None:
             raise ValueError("refusing linked public ZIP output directory")
 
 
-def pack_public_evidence(source: Path, destination: Path) -> dict[str, object]:
+def pack_public_evidence(
+    source: Path, destination: Path, *, required_artifact_pins: list[str] | None = None,
+) -> dict[str, object]:
     """Validate a saved run, then atomically create exactly three public ZIP entries."""
+    expected = (
+        _parse_public_artifact_pins(required_artifact_pins)["single"]
+        if required_artifact_pins is not None else None
+    )
     if source.is_symlink() or not source.is_dir():
         raise ValueError("source must be a non-linked benchmark result directory")
     _check_destination(destination)
     reviewed = review_result(source)
+    if expected is not None:
+        mismatches = [name for name, _ in _PUBLIC_ARTIFACTS
+                      if reviewed["public_artifact_sha256"][name] != expected[name]]
+        if mismatches:
+            raise _ArtifactPinMismatch("public artifact SHA256 mismatch for: " + ", ".join(mismatches))
     snapshots: dict[str, bytes] = {}
     for name, maximum in _PUBLIC_ARTIFACTS:
         path = source / name
@@ -65,7 +80,7 @@ def pack_public_evidence(source: Path, destination: Path) -> dict[str, object]:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
         _check_destination(destination)
         os.link(pending, destination)
-    return {
+    receipt: dict[str, object] = {
         "public_zip": str(destination),
         "public_zip_sha256": digest,
         "public_artifact_sha256": reviewed["public_artifact_sha256"],
@@ -74,6 +89,9 @@ def pack_public_evidence(source: Path, destination: Path) -> dict[str, object]:
         "cautions": reviewed["cautions"],
         "private_trajectories_included": False,
     }
+    if expected is not None:
+        receipt["public_artifact_pins_matched"] = True
+    return receipt
 
 
 def main() -> None:
@@ -82,9 +100,15 @@ def main() -> None:
     )
     parser.add_argument("result_dir", type=Path, help="Existing result directory (never a ZIP)")
     parser.add_argument("output_zip", type=Path, help="New .zip path; existing files are never replaced")
+    parser.add_argument("--require-public-artifact-sha256", action="append", metavar="NAME=SHA256",
+                        help="Require all three previously reviewed public file hashes before creating a ZIP")
     args = parser.parse_args()
     try:
-        receipt = pack_public_evidence(args.result_dir, args.output_zip)
+        receipt = pack_public_evidence(
+            args.result_dir, args.output_zip, required_artifact_pins=args.require_public_artifact_sha256,
+        )
+    except _ArtifactPinMismatch as exc:
+        parser.exit(1, str(exc) + "\n")
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
     print(json.dumps(receipt, indent=2, sort_keys=True))
