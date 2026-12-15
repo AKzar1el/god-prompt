@@ -284,6 +284,75 @@ def test_cli_required_matching_plan_fingerprint_allows_existing_run(monkeypatch,
     assert 'mock-only' in capsys.readouterr().out
 
 
+@pytest.mark.parametrize('format_name', ('json', 'markdown'))
+def test_cli_offline_plan_pin_matches_saved_preview(monkeypatch, capsys, tmp_path, format_name):
+    import godprompt_bench.run as run_module
+
+    argv = ['godprompt_bench.run', '--profile', 'smoke', '--dry-run',
+            '--model', 'mockllm/test', '--seed', '42', '--format', format_name]
+    monkeypatch.setattr(run_module, 'execute_benchmark',
+                        lambda *args, **kwargs: pytest.fail('offline pin must not evaluate'))
+    monkeypatch.setattr(sys, 'argv', argv)
+    run_module.main()
+    expected = capsys.readouterr().out
+    digest = run_module.preview_benchmark(
+        ROOT, load_profile(ROOT / 'configs' / 'smoke.json'),
+        model='mockllm/test', seed=42,
+    )['plan_sha256']
+    output = tmp_path / 'verified-plan'
+    monkeypatch.setattr(sys, 'argv', [*argv, '--require-plan-sha256', digest])
+    run_module.main()
+    assert capsys.readouterr().out == expected
+    monkeypatch.setattr(sys, 'argv', [*argv, '--require-plan-sha256', digest,
+                                     '--dry-run-output', str(output)])
+    run_module.main()
+    assert capsys.readouterr().out == ''
+    assert output.read_bytes() == expected.encode('utf-8')
+
+
+def test_cli_offline_plan_pin_rejects_changed_controls_before_output(monkeypatch, capsys, tmp_path):
+    import godprompt_bench.run as run_module
+
+    digest = run_module.preview_benchmark(
+        ROOT, load_profile(ROOT / 'configs' / 'smoke.json'),
+        model='mockllm/test', seed=42,
+    )['plan_sha256']
+    output = tmp_path / 'never-written.json'
+    monkeypatch.setattr(run_module, 'execute_benchmark',
+                        lambda *args, **kwargs: pytest.fail('offline pin must not evaluate'))
+    monkeypatch.setattr(sys, 'argv', [
+        'godprompt_bench.run', '--profile', 'smoke', '--dry-run',
+        '--model', 'mockllm/test', '--seed', '43', '--require-plan-sha256', digest,
+        '--dry-run-output', str(output),
+    ])
+    with pytest.raises(SystemExit) as exc:
+        run_module.main()
+    assert exc.value.code == 2
+    captured = capsys.readouterr()
+    assert 'plan fingerprint mismatch' in captured.err
+    assert captured.out == ''
+    assert not output.exists()
+
+
+@pytest.mark.parametrize('flags', (
+    ['--dry-run', '--experimental-mcp-contract'],
+    ['--list-profiles'], ['--list-tasks'], ['--expected-identities-plan'],
+))
+def test_cli_plan_pin_rejects_incompatible_offline_actions(monkeypatch, capsys, flags):
+    import godprompt_bench.run as run_module
+
+    monkeypatch.setattr(sys, 'argv', ['godprompt_bench.run', *flags,
+                                     '--require-plan-sha256', 'a' * 64])
+    monkeypatch.setattr(run_module, 'preview_benchmark',
+                        lambda *args, **kwargs: pytest.fail('incompatible pin reached preview'))
+    with pytest.raises(SystemExit) as exc:
+        run_module.main()
+    assert exc.value.code == 2
+    captured = capsys.readouterr()
+    assert '--require-plan-sha256' in captured.err
+    assert captured.out == ''
+
+
 def test_cli_experimental_mcp_arm_is_opt_in_offline_and_preserves_reference(monkeypatch, capsys, tmp_path):
     import godprompt_bench.run as run_module
 

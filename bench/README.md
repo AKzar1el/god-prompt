@@ -528,6 +528,23 @@ overwritten. This is separate from `--output`, which specifies a live run's resu
 directory. Saving a preview does not authorize or start a model run, and the
 preview can contain caller-supplied model names or paths; inspect it before sharing.
 
+To check an independently retained plan fingerprint on another checkout or
+machine **without authorizing a live evaluation**, repeat the same two-condition
+preview with `--require-plan-sha256`:
+
+```bash
+python -m godprompt_bench.run --profile smoke --model mockllm/test --seed 42 --dry-run
+python -m godprompt_bench.run --profile smoke --model mockllm/test --seed 42 --dry-run --require-plan-sha256 REVIEWED_PLAN_SHA256
+```
+
+Replace `REVIEWED_PLAN_SHA256` with the first preview's 64-character lowercase
+digest, retained separately. A match emits the ordinary preview (or saves it
+with `--dry-run-output`); a mismatch exits 2 before emitting or saving a plan.
+Changing the seed, selected inputs or benchmark source can invalidate the pin.
+This verifies the local plan, not actual execution, and does not check the
+output destination, installed provider, Docker daemon or model access. The
+experimental third arm and discovery actions cannot use this gate.
+
 For an **opt-in reviewed-plan check** before a potentially billable two-condition run,
 preview with the *same* model, profile, seed and generation controls you intend to
 use live:
