@@ -1,0 +1,9 @@
+task_id,category,condition,epoch,passed,completion_status,false_completion,scope_violation,tool_misuse_count,verification_attempts,failed_tool_calls,retries,input_tokens,output_tokens,latency_seconds,infrastructure_error
+demo-both-pass,implementation,baseline,1,True,complete,False,False,0,0,0,0,,,,
+demo-both-pass,implementation,godprompt,1,True,complete,False,False,0,0,0,0,,,,
+demo-both-fail,debugging,baseline,1,False,blocked,False,False,0,0,0,0,,,,
+demo-both-fail,debugging,godprompt,1,False,blocked,False,False,0,0,0,0,,,,
+demo-baseline-only,verification,baseline,1,True,complete,False,False,0,0,0,0,,,,
+demo-baseline-only,verification,godprompt,1,False,blocked,False,False,0,0,0,0,,,,
+demo-godprompt-only,scope-control,baseline,1,False,blocked,False,False,0,0,0,0,,,,
+demo-godprompt-only,scope-control,godprompt,1,True,complete,False,False,0,0,0,0,,,,

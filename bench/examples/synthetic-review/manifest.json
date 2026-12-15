@@ -1,0 +1,15 @@
+{
+  "run_id": "synthetic-review-example-not-executed",
+  "profile": "synthetic-example",
+  "synthetic_example": true,
+  "model_execution_performed": false,
+  "requested_model": "mockllm/synthetic-example-not-executed",
+  "actual_models": [],
+  "requested_samples": 8,
+  "completed_samples": 8,
+  "infrastructure_failures": 0,
+  "benchmark_commit_sha": null,
+  "godprompt_commit_sha": null,
+  "working_tree_dirty": null,
+  "note": "Hand-authored illustrative outcomes, not a model run, measured benchmark, or publication evidence."
+}
