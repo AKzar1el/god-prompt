@@ -921,9 +921,15 @@ def main() -> None:
         "--expected-identities-output", type=Path, metavar="FILE",
         help="Write caller-plan JSON as UTF-8 to a new file (requires --expected-identities-plan)",
     )
+    parser.add_argument(
+        "--dry-run-output", type=Path, metavar="FILE",
+        help="Write the offline preview as UTF-8 to a new file (requires --dry-run)",
+    )
     args = parser.parse_args()
     if args.expected_identities_output is not None and not args.expected_identities_plan:
         parser.error("--expected-identities-output requires --expected-identities-plan")
+    if args.dry_run_output is not None and not args.dry_run:
+        parser.error("--dry-run-output requires --dry-run")
     if args.model is not None and not args.model.strip():
         parser.error("--model must be non-blank")
     if args.temperature is not None and not isfinite(args.temperature):
@@ -1067,10 +1073,18 @@ def main() -> None:
                 "requires_separate_provider_spend_approval": True,
                 "held_out_failure_corpus": "not selected",
             }
-        if args.format == "markdown":
-            print(format_preview_markdown(plan), end="")
+        payload = (format_preview_markdown(plan) if args.format == "markdown"
+                   else json.dumps(plan, indent=2, sort_keys=True) + "\n")
+        if args.dry_run_output is None:
+            print(payload, end="")
         else:
-            print(json.dumps(plan, indent=2, sort_keys=True))
+            # Exclusive UTF-8 creation preserves a previous review and avoids
+            # shell-specific stdout encodings (notably PowerShell 5.1).
+            try:
+                with args.dry_run_output.open("x", encoding="utf-8", newline="\n") as target:
+                    target.write(payload)
+            except OSError:
+                parser.error("could not create --dry-run-output file; choose a new writable path")
         return
     if args.require_plan_sha256 is not None:
         actual = preview_benchmark(
