@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Offline two-condition benchmark previews can require a previously reviewed plan SHA256 and reject changed inputs before printing or saving a plan, without model execution.
 - Offline dry-run plans can be saved directly as UTF-8 JSON or Markdown to a new file for review without shell redirection or model execution.
 - Offline public benchmark ZIP packing can require all three previously reviewed artifact SHA256 digests, rejecting changed evidence before publishing an archive.
 - Offline benchmark plans expose the reference runner's counterbalanced condition batches, task IDs and planned sample counts before model execution.
