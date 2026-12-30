@@ -1,6 +1,6 @@
 # Agent Harness Review — Sample Deliverable
 
-This is a transparent **illustrative sample**, not a client result, testimonial, benchmark, or claim that GodPrompt improves model performance. It shows the format and level of specificity used for the frozen US$49 `GP-RS1` Agent Harness Review.
+This is a transparent **illustrative sample**, not a client result, testimonial, benchmark, or claim that GodPrompt improves model performance. It illustrates a structured agent harness review.
 
 ## Illustrative input
 
@@ -113,9 +113,3 @@ For interrupted or blocked work, leave a concise handoff containing the current 
 - [ ] Applicable repository checks run before a completion claim.
 - [ ] The final report names checks/results and any unresolved gap.
 - [ ] Interrupted work leaves enough state for another operator or agent to continue safely.
-
-## What a paid review adds
-
-The real review applies this structure to **your supplied repository controls and one concrete failure example**. It returns five repository-specific priority risks, one proposed instruction block or patch, and a next-task verification checklist. Up to three control artifacts are reviewed; one clarification exchange is included when needed.
-
-During the current experiment, send repository artifacts only after making the US$49 one-time GitHub Sponsors payment and include the sponsoring GitHub username so the payment can be independently verified and attributed before delivery begins. The full frozen terms are in [MONETIZATION_EXPERIMENT.md](MONETIZATION_EXPERIMENT.md).
