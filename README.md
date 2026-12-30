@@ -1,23 +1,21 @@
 # GodPrompt
 
-GodPrompt is a 1,145-line behavioral workflow prompt designed to push AI coding assistants toward a disciplined senior-engineering process: understand first, keep scope tight, execute deliberately, verify before claiming completion, and report evidence.
+GodPrompt is a portable engineering workflow for AI coding assistants. It guides implementation, debugging, code review and releases through explicit scope, verification and evidence requirements.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Claude Code](https://img.shields.io/badge/Claude-Code-blueviolet)](https://docs.anthropic.com)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](https://github.com/AKzar1el/god-prompt/issues)
 [![Version](https://img.shields.io/badge/version-1.1.0-blue.svg)](CHANGELOG.md)
 
-> One skill to replace them all. Drop it in, describe what you want, and apply a consistent engineering workflow with explicit verification gates.
+Use the [Agent Skill](SKILL.md) for task-specific guidance, the [single-file prompt](GodPrompt.md) for hosts without skill support, or the [companion MCP server](https://github.com/AKzar1el/god-prompt-mcp) for callable evidence-review tools.
 
 **Before sharing agent artifacts:** Redact passwords, API keys, access tokens, recovery codes, personal data and unrelated private repository content. Share only the minimum sanitized excerpts needed for an issue or support request. Do not send .env files, private repositories or unredacted logs.
 
 ## What Is This?
 
-A single portable Agent Skill and system-prompt workflow that replaces 30+ individual skills with one unified system. GodPrompt routes tasks through an explicit engineering workflow and requires verification before completion claims across supported coding agents and AI assistants. Whether that improves real task outcomes is measured by GodPrompt Bench rather than assumed from the prompt design.
+GodPrompt provides a shared workflow for coding agents across supported hosts. It routes engineering tasks to relevant protocols and asks the assistant to verify the result before claiming completion.
 
-**The problem:** Skill-based systems like gstack ship 34 separate skills. You have to know which one to use, when to switch, how they interact. Nobody reads 34 SKILL.md files. Nobody remembers to invoke the right one at the right time. It's a toolbox without a craftsman.
-
-**The solution:** GodPrompt is one workflow skill. Skill-capable agents can load it when the task matches its description; paste/project-instruction installs remain in that host's instruction context. Once active, GodPrompt auto-detects what kind of work you're doing and routes to the right protocol internally. You describe what you want. It handles the rest.
+It is guidance, not a permission system or a substitute for tests. The host still controls tool access and approvals. [GodPrompt Bench](bench/README.md) defines how to evaluate whether the workflow improves real task outcomes.
 
 ## Quick Start
 
@@ -144,7 +142,7 @@ GodPrompt:
   └─ Phase 5: DELIVER ────────── Reports changes, verification, rollback plan
 ```
 
-Every task — from fixing a typo to architecting a system — flows through these phases. The depth scales automatically: a typo fix breezes through in seconds, a new feature goes deep.
+The workflow scales its recommended checks to the task. A documentation fix needs a smaller verification plan than a new feature.
 
 ### The Three Iron Laws
 
@@ -188,17 +186,17 @@ GodPrompt/
 └── VERSION
 ```
 
-**Single-file payload:** about 41 KB / 1,145 lines in `GodPrompt.md` — synthesized from 30+ battle-tested skills and hundreds of real coding sessions.
+**Single-file payload:** `GodPrompt.md` combines the core workflow and reference material. `build.py --check` verifies that the generated file matches its source.
 
 ### Progressive Disclosure Architecture
 
-This is the key design advantage over multi-skill systems:
+The workflow separates common guidance from task-specific detail:
 
 - **SKILL.md** is the compact entry point when the skill is active → low token cost, covers the universal protocol and task routing
 - **references/01-PROTOCOLS.md**, **references/02-GATES.md**, **references/03-ANTI-PATTERNS.md** load only when deeper execution detail is needed → saves tokens on simpler tasks
 - **GodPrompt.md** exists as a combined single file for environments that don't support folder structures
 
-Multi-skill systems can fail when the wrong skill is selected or no relevant skill is loaded; GodPrompt instead exposes one routing layer when relevant and delegates internally.
+GodPrompt uses one entry point and task-specific references; the host determines which instructions are actually loaded.
 
 ## What It Distills
 
@@ -226,17 +224,15 @@ Plus patterns from real-world production usage:
 - Structured report formats for every deliverable type
 - Rollback-first thinking for risky changes
 
-## Comparison
+## Choose an installation style
 
-| | GodPrompt | Multi-Skill Systems (e.g. gstack) |
-|--|-----------|-----------------------------------|
-| **Skills to manage** | 1 | 34+ |
-| **User needs to pick the right skill** | Usually no — the host can select GodPrompt when relevant, then GodPrompt routes internally | Yes — manual selection |
-| **Context window cost** | Lean core context while `SKILL.md` is active | Varies per skill loaded |
-| **Covers mixed tasks** | Yes — handles BUILD+DEBUG+SHIP in one session | Requires switching between skills |
-| **Learning curve** | Single entry point | Must learn when to invoke each skill |
-| **Risk of using wrong workflow** | Reduced by automatic routing; measured behavior belongs in the benchmark results | Depends on correct skill selection |
-| **Setup** | Copy one file | Install and configure 34 skills |
+| Approach | Use when |
+| --- | --- |
+| Portable Agent Skill | Your host discovers skills and can load references on demand. |
+| Single-file prompt | Your host accepts project instructions but does not support Agent Skills. |
+| Companion MCP server | You want callable tools for work contracts, evidence review and tailored guidance. |
+
+These approaches can coexist with repository instructions and other skills. The benchmark below is the place to evaluate their impact, rather than assuming one workflow is universally better.
 
 ## Benchmark
 
@@ -248,16 +244,13 @@ Version 1 contains 40 deterministic Python/JavaScript tasks across implementatio
 
 ## Philosophy
 
-> gstack gives you 34 tools and expects you to know which wrench to grab.
-> GodPrompt gives you one tool that becomes the right wrench automatically.
-
-Three design insights:
+Three design principles:
 
 1. **Every task follows the same discipline** — understand, plan, execute, verify, deliver. The depth varies. The discipline doesn't.
 
 2. **Quality failures have patterns** — they're often skipping the understand phase, changing things outside scope, or claiming completion without verification. The Three Iron Laws are designed to guard against those failure modes.
 
-3. **Progressive disclosure beats upfront complexity** — keep the core in context, pull in depth only when needed. Never all-or-nothing.
+3. **Load only relevant guidance** — keep the core in context and consult detailed references when needed.
 
 ## Roadmap
 
@@ -268,6 +261,6 @@ Three design insights:
 
 ## License
 
-[MIT](LICENSE) — do whatever you want with it. Credit appreciated but not required.
+[MIT](LICENSE). Redistribution must retain the copyright and license notice.
 
 Project page: [GodPrompt](https://tomiseregi.si/projects/god-prompt)
