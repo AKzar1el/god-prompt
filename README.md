@@ -262,5 +262,3 @@ Three design principles:
 ## License
 
 [MIT](LICENSE). Redistribution must retain the copyright and license notice.
-
-Project page: [GodPrompt](https://tomiseregi.si/projects/god-prompt)
