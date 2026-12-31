@@ -907,7 +907,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--require-plan-sha256", metavar="SHA256",
-        help="Opt-in live-run guard: require the same fingerprint shown by --dry-run",
+        help="Require the same reviewed plan fingerprint for a two-condition dry run or live run",
     )
     offline_actions = parser.add_mutually_exclusive_group()
     offline_actions.add_argument("--dry-run", action="store_true", help="Validate fixtures and print planned samples without model calls")
@@ -937,8 +937,8 @@ def main() -> None:
     if args.experimental_mcp_contract and not args.dry_run:
         parser.error("--experimental-mcp-contract currently requires --dry-run; live MCP evaluation is not enabled")
     if args.require_plan_sha256 is not None:
-        if args.dry_run or args.list_profiles or args.list_tasks or args.expected_identities_plan:
-            parser.error("--require-plan-sha256 is only valid for a live run")
+        if args.experimental_mcp_contract or args.list_profiles or args.list_tasks or args.expected_identities_plan:
+            parser.error("--require-plan-sha256 requires a two-condition dry run or live run")
         if re.fullmatch(r"[0-9a-f]{64}", args.require_plan_sha256) is None:
             parser.error("--require-plan-sha256 must be 64 lowercase hexadecimal characters")
     if args.profile_file is not None and args.list_profiles:
@@ -1036,6 +1036,8 @@ def main() -> None:
             reasoning_effort=args.reasoning_effort,
             reasoning_mode=args.reasoning_mode,
         )
+        if args.require_plan_sha256 is not None and plan["plan_sha256"] != args.require_plan_sha256:
+            parser.error("plan fingerprint mismatch; rerun --dry-run with the intended exact controls and review its plan SHA256")
         if args.model is not None and not args.experimental_mcp_contract:
             # Keep arguments structured: a model or profile path is not shell code.
             reviewed_argv = (
