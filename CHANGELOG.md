@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-31
+
 ### Added
 - Offline two-condition benchmark previews can require a previously reviewed plan SHA256 and reject changed inputs before printing or saving a plan, without model execution.
 - Offline dry-run plans can be saved directly as UTF-8 JSON or Markdown to a new file for review without shell redirection or model execution.
@@ -16,6 +18,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Offline cross-run comparison reports resource deltas on matched successful samples per condition, with shared observed/missing measurement counts.
 - Offline experimental triplet reports compare resource counts on mutually passing pairs for all three arm comparisons, with explicit metric coverage and missing usage.
 - Offline profile discovery displays configured message and output-token limits and the summed output-token budget across planned samples, without estimating actual usage or cost.
+- Offline review can require exact planned sample identities and explains excluded task pairs and experimental triples.
+- A reproducible synthetic review example illustrates expected reports without claiming model performance.
+
+### Fixed
+- Bind parsed evidence and archive operations to reviewed fingerprints; bound source, JSON and artifact reads before allocation and stream file digests.
+- Preserve compiler output integrity through atomic replacement and reject invalid arguments or conflicting fixture paths.
+- Improve benchmark prerequisite diagnostics and reject malformed numeric evidence.
+
+### Changed
+- Clarify installation paths, scope and benchmark limitations; remove obsolete project notes.
+
+### Research boundary
+- The original reference corpus is intact and the two-condition evaluation remains the default. No live third-arm experiment or performance improvement is claimed.
 
 ## [1.1.0] - 2026-11-24
 
@@ -36,8 +51,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Restrict delegated control-plane actions against ancestor or peer sessions to exact, explicitly delegated targets and operations.
 - Honor user-defined review checkpoints before consequential external effects, preserving drafts until explicit action-specific approval.
 - Require live permission/policy and receiving-session authority reconciliation before consequential agent actions after handoffs, turn changes, or delegation.
-- Align the active GP-RS1 public end time with the operator-authorized 2026-09-21 15:15 Europe/Ljubljana continuation and gate the sponsor-now CTA until checkout payability is independently verified.
-- Route the active GP-RS1 terms directly to the fixed US$49 one-time GitHub Sponsors tier while preserving campaign and offer attribution metadata.
 
 ## [1.0.0] - 2026-03-21
 
