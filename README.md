@@ -5,7 +5,7 @@ GodPrompt is a portable engineering workflow for AI coding assistants. It guides
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Claude Code](https://img.shields.io/badge/Claude-Code-blueviolet)](https://docs.anthropic.com)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](https://github.com/AKzar1el/god-prompt/issues)
-[![Version](https://img.shields.io/badge/version-1.1.0-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.2.0-blue.svg)](CHANGELOG.md)
 
 Use the [Agent Skill](SKILL.md) for task-specific guidance, the [single-file prompt](GodPrompt.md) for hosts without skill support, or the [companion MCP server](https://github.com/AKzar1el/god-prompt-mcp) for callable evidence-review tools.
 
